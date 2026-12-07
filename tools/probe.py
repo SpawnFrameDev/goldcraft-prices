@@ -53,7 +53,7 @@ say("| house | name | status | MB | auctions | commodities | Last-Modified | sec
 say("|---|---|---|---|---|---|---|---|" + "---|" * len(SAMPLES))
 for hid, (rid, name) in sorted(houses.items()):
     st, h, b, secs = get(f"/data/wow/ruleset/{rid}/auctions/{hid}")
-    n = c = 0; low = {}
+    n = c = 0; low = {}; qty = {}
     if st == 200:
         d = json.loads(b)
         auc = d.get("auctions") or []
@@ -61,6 +61,7 @@ for hid, (rid, name) in sorted(houses.items()):
         for a in auc:
             iid = (a.get("item") or {}).get("id"); q = a.get("quantity") or 1
             p = a.get("unit_price") or ((a.get("buyout") or 0) / q if a.get("buyout") else 0)
+            if iid in SAMPLES: qty[iid] = qty.get(iid, 0) + q
             if iid in SAMPLES and p and (iid not in low or p < low[iid]): low[iid] = p
         if isinstance(d.get("commodities"), dict):
             st3, h3, b3, s3 = get(f"/data/wow/ruleset/{rid}/auctions/{hid}/commodities")
@@ -69,12 +70,14 @@ for hid, (rid, name) in sorted(houses.items()):
                 c = len(cm)
                 for a in cm:
                     iid = (a.get("item") or {}).get("id"); p = a.get("unit_price") or 0
+                    if iid in SAMPLES: qty[iid] = qty.get(iid, 0) + (a.get("quantity") or 0)
                     if iid in SAMPLES and p and (iid not in low or p < low[iid]): low[iid] = p
                 b = b + b3; secs += s3
         if n and not low and hid == sorted(houses)[0]:
             say("sample auction: " + json.dumps(auc[0])[:400])
     fmt = lambda c: f"{c/10000:.2f}g" if c >= 10000 else f"{c/100:.0f}s{int(c)%100:02d}" if c >= 100 else f"{int(c)}c"
-    say(f"| {hid} | {name} | {st} | {len(b)/1e6:.2f} | {n} | {c} | {h.get('Last-Modified', '')} | {secs:.1f} | " + " | ".join(fmt(low[i]) if i in low else "—" for i in SAMPLES) + " |")
+    say(f"| {hid} | {name} | {st} | {len(b)/1e6:.2f} | {n} | {c} | {h.get('Last-Modified', '')} | {secs:.1f} | " + " | ".join((fmt(low[i]) + f" ×{qty.get(i, 0)}") if i in low else "—" for i in SAMPLES) + " |")
+    import hashlib; say(f"  digest {hid}: {hashlib.md5(b).hexdigest()[:10]} date={h.get('Date', '')} age={h.get('Age', '')} cache={h.get('Cache-Control', '')}")
 
 # does the same house id give the same data through another ruleset?
 if len(rulesets) > 1 and houses:
