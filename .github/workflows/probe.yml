@@ -1,0 +1,17 @@
+name: Probe the Blizzard API
+on:
+  workflow_dispatch:
+    inputs:
+      region: { description: "us or eu", default: "us" }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/probe.py
+        env:
+          REGION: ${{ inputs.region }}
+          BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
