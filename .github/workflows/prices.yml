@@ -1,0 +1,27 @@
+name: Prices
+# Every half hour: read Blizzard's WoW Forever auction house snapshots and save the numbers to Cloudflare KV.
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run: { description: "1 = don't write to Cloudflare", default: "0" }
+permissions: { contents: read, actions: write }
+concurrency: { group: prices, cancel-in-progress: false }
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: state, key: "state-${{ github.run_id }}", restore-keys: "state-" }
+      - run: python3 tools/fetch.py
+        env:
+          DRY_RUN: ${{ inputs.dry_run || '0' }}
+          BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+          CF_KV_TOKEN: ${{ secrets.CF_KV_TOKEN }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: state, key: "state-${{ github.run_id }}" }
