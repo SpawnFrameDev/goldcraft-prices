@@ -1,10 +1,9 @@
 """Every half hour: read Blizzard's WoW Forever auction house snapshots (US and EU, every house), turn
 them into per-item numbers, and save them to Cloudflare KV for the website and the GoldCraft Companion.
 
-Per item and house:  [lowest unit price, depth price, quantity listed, listings, sold since the last
-snapshot, hours between the two snapshots]
-  depth price = the unit price at which the cheapest 10% of the listed quantity is reached, so one
-  cheap bait listing doesn't set the price.
+Per item and house:  [price now, depth price, quantity listed, listings, sold since the last snapshot,
+hours between the two snapshots], with price now and depth worked out exactly as GoldCraftForever does
+(Market/Prices.lua): bait listings far below the rest don't set the price.
   sold = listings that vanished between two snapshots (not ones that were about to expire) plus
   commodity quantities that went down. Cancels count too, so it's an estimate, like every site's.
 
@@ -82,6 +81,29 @@ def read_house(region, rid, hid):
                 rows["c" + str(a["id"])] = [a["item"]["id"], a.get("quantity") or 1, a["unit_price"], a.get("time_left", "")]
     return rows
 
+def stats(ls):
+    """GoldCraftForever's own price maths (Market/Prices.lua ComputeStats), so the numbers mean the same.
+    ls: [(unit price, quantity)], cheapest first. Returns price now (the cheapest price real volume
+    stands behind: units dumped far below the cheapest 5% are stepped over), depth (average of the
+    cheapest 20% of units, at least 5 and at most 1000), total quantity, the true cheapest."""
+    total = sum(q for _, q in ls)
+    target = min(total, 1000, max(int(total * 0.20), 5))
+    rem, sm, used = target, 0, 0
+    for p, q in ls:
+        if rem <= 0: break
+        take = min(rem, q); sm += take * p; used += take; rem -= take
+    depth = int(sm / used + 0.5) if used else ls[0][0]
+    cheapest = ls[0][0]
+    want, seen, mark = max(1, int(total * 0.05)), 0, cheapest
+    for p, q in ls:
+        seen += q
+        if seen >= want: mark = p; break
+    market = cheapest
+    if cheapest < mark * 0.70:
+        for p, q in ls:
+            if p >= mark * 0.70: market = p; break
+    return int(market + 0.5), depth, total, int(cheapest + 0.5)
+
 def summarise(rows):
     per = {}
     for item, q, p, _ in rows.values():
@@ -89,12 +111,8 @@ def summarise(rows):
     out = {}
     for item, ls in per.items():
         ls.sort()
-        total = sum(q for _, q in ls)
-        want, run, depth = max(1, total * 0.10), 0, ls[0][0]
-        for p, q in ls:
-            run += q
-            if run >= want: depth = p; break
-        out[item] = [round(ls[0][0]), round(depth), total, len(ls)]
+        market, depth, total, cheapest = stats(ls)
+        out[item] = [market, depth, total, len(ls)]
     return out
 
 def sold_between(prev, now):
