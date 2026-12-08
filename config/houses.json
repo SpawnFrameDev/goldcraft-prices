@@ -1,31 +1,103 @@
 {
-  "_about": "Which Blizzard auction house id is which GoldCraftForever market. Probed 2026-12-07 by matching 2,000 items against players' own scans: US 111 = Normal Alliance (3.6% price error), 113 = PvP Horde, 116 = PvP Neutral. The rest follow the same pattern and are marked verified=false until a player's scan confirms them. 112, 115, 118 are always empty.",
+  "_about": "Which Blizzard auction house id is which GoldCraftForever market. Probed 2026-12-07 by matching 2,000 items against players' own scans: US 111 = Normal Alliance (3.6% price error), 113 = PvP Horde, 116 = PvP Neutral. The rest follow the same pattern and are marked verified=false until a player's scan confirms them. 112, 115, 118 are always empty. 2026-12-08: EU 113 = PvP Horde and EU 116 = PvP Neutral confirmed the same way, so the layout is the same in both regions.",
   "us": {
-    "110": {"market": "PvP:Alliance",  "verified": false},
-    "113": {"market": "PvP:Horde",     "verified": true},
-    "116": {"market": "PvP:Neutral",   "verified": true},
-    "111": {"market": "Normal:Alliance", "verified": true},
-    "114": {"market": "Normal:Horde",  "verified": false},
-    "117": {"market": "Normal:Neutral", "verified": false},
-    "119": {"market": "RP:Alliance",   "verified": false},
-    "120": {"market": "RP:Horde",      "verified": false},
-    "121": {"market": "RP:Neutral",    "verified": false},
-    "123": {"market": "RPPvP:Alliance", "verified": false},
-    "124": {"market": "RPPvP:Horde",   "verified": false},
-    "125": {"market": "RPPvP:Neutral", "verified": false}
+    "110": {
+      "market": "PvP:Alliance",
+      "verified": false
+    },
+    "113": {
+      "market": "PvP:Horde",
+      "verified": true
+    },
+    "116": {
+      "market": "PvP:Neutral",
+      "verified": true
+    },
+    "111": {
+      "market": "Normal:Alliance",
+      "verified": true
+    },
+    "114": {
+      "market": "Normal:Horde",
+      "verified": false
+    },
+    "117": {
+      "market": "Normal:Neutral",
+      "verified": false
+    },
+    "119": {
+      "market": "RP:Alliance",
+      "verified": false
+    },
+    "120": {
+      "market": "RP:Horde",
+      "verified": false
+    },
+    "121": {
+      "market": "RP:Neutral",
+      "verified": false
+    },
+    "123": {
+      "market": "RPPvP:Alliance",
+      "verified": false
+    },
+    "124": {
+      "market": "RPPvP:Horde",
+      "verified": false
+    },
+    "125": {
+      "market": "RPPvP:Neutral",
+      "verified": false
+    }
   },
   "eu": {
-    "110": {"market": "PvP:Alliance",  "verified": false},
-    "113": {"market": "PvP:Horde",     "verified": false},
-    "116": {"market": "PvP:Neutral",   "verified": false},
-    "111": {"market": "Normal:Alliance", "verified": false},
-    "114": {"market": "Normal:Horde",  "verified": false},
-    "117": {"market": "Normal:Neutral", "verified": false},
-    "119": {"market": "RP:Alliance",   "verified": false},
-    "120": {"market": "RP:Horde",      "verified": false},
-    "121": {"market": "RP:Neutral",    "verified": false},
-    "123": {"market": "RPPvP:Alliance", "verified": false},
-    "124": {"market": "RPPvP:Horde",   "verified": false},
-    "125": {"market": "RPPvP:Neutral", "verified": false}
+    "110": {
+      "market": "PvP:Alliance",
+      "verified": false
+    },
+    "113": {
+      "market": "PvP:Horde",
+      "verified": true
+    },
+    "116": {
+      "market": "PvP:Neutral",
+      "verified": true
+    },
+    "111": {
+      "market": "Normal:Alliance",
+      "verified": false
+    },
+    "114": {
+      "market": "Normal:Horde",
+      "verified": false
+    },
+    "117": {
+      "market": "Normal:Neutral",
+      "verified": false
+    },
+    "119": {
+      "market": "RP:Alliance",
+      "verified": false
+    },
+    "120": {
+      "market": "RP:Horde",
+      "verified": false
+    },
+    "121": {
+      "market": "RP:Neutral",
+      "verified": false
+    },
+    "123": {
+      "market": "RPPvP:Alliance",
+      "verified": false
+    },
+    "124": {
+      "market": "RPPvP:Horde",
+      "verified": false
+    },
+    "125": {
+      "market": "RPPvP:Neutral",
+      "verified": false
+    }
   }
 }
