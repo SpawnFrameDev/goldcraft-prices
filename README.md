@@ -10,3 +10,6 @@ this repository does not publish or redistribute the raw data. The Battle.net cl
 this repository's Actions secrets.
 
 By SpawnFrame. Not affiliated with Blizzard Entertainment.
+
+## Studio standards
+This product follows the SpawnFrame studio standards (brand, design, engineering, product and release lifecycle). There is one copy, kept by SpawnFrame (`claude/design-standard.md` in the SpawnFrame project), so this repository links to it instead of keeping its own.
