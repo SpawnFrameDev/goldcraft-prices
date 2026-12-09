@@ -9,6 +9,10 @@ already share (lowest price, listed quantity, usual price, sales a day). Prices 
 this repository does not publish or redistribute the raw data. The Battle.net client secret lives only in
 this repository's Actions secrets.
 
+Each run also saves the market pages' numbers (`tools/market.py`): it asks the Companion's shared
+`public_market()` for the items listed at spawnframe.dev/api/market-ids, keeps the US houses the pages show,
+and writes KV key `market`, so a page view never waits on the database.
+
 By SpawnFrame. Not affiliated with Blizzard Entertainment.
 
 ## Studio standards
