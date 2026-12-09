@@ -1,5 +1,6 @@
 name: Prices
-# Every half hour: read Blizzard's WoW Forever auction house snapshots and save the numbers to Cloudflare KV.
+# Every half hour: read Blizzard's WoW Forever auction house snapshots and save the numbers to Cloudflare KV,
+# then save the market pages' numbers from Supabase (tools/market.py).
 on:
   schedule:
     - cron: "7,37 * * * *"
@@ -21,6 +22,12 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run || '0' }}
           BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
           BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+          CF_KV_TOKEN: ${{ secrets.CF_KV_TOKEN }}
+      # numbers for spawnframe.dev's market pages (tools/market.py); a failure here leaves the prices alone
+      - run: python3 tools/market.py
+        continue-on-error: true
+        env:
+          DRY_RUN: ${{ inputs.dry_run || '0' }}
           CF_KV_TOKEN: ${{ secrets.CF_KV_TOKEN }}
       - uses: actions/cache/save@v4
         if: always()
