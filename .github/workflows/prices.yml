@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with: { path: state, key: "state-${{ github.run_id }}", restore-keys: "state-" }
       - run: python3 tools/fetch.py
         env:
@@ -29,6 +29,6 @@ jobs:
         env:
           DRY_RUN: ${{ inputs.dry_run || '0' }}
           CF_KV_TOKEN: ${{ secrets.CF_KV_TOKEN }}
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: always()
         with: { path: state, key: "state-${{ github.run_id }}" }
