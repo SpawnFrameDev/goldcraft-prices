@@ -1,0 +1,8 @@
+# Dependabot: weekly update pull requests for dependencies and the actions the workflows use (2026-12-10).
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
