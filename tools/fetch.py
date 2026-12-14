@@ -2,15 +2,18 @@
 them into per-item numbers, and save them to Cloudflare KV for the website and the GoldCraft Companion.
 
 Per item and house:  [price now, depth price, quantity listed, listings, sold since the last snapshot,
-hours between the two snapshots], with price now and depth worked out exactly as GoldCraftForever does
+hours between the two snapshots, certainly sold], with price now and depth worked out exactly as GoldCraftForever does
 (Market/Prices.lua): bait listings far below the rest don't set the price.
   sold = listings that vanished between two snapshots (not ones that were about to expire) plus
   commodity quantities that went down. Cancels count too, so it's an estimate, like every site's.
+  certainly sold (2026-12-14) = only the commodity quantities that went down while the listing stayed:
+  a cancel removes a whole listing, so a partly bought stack can only have been bought from. A floor:
+  it never counts cancels or expiries, and misses every listing bought out whole.
 
 KV keys (namespace goldcraft-prices, read by spawnframe.dev's functions):
   latest:{region}          every house's latest numbers, the house map and when each snapshot was seen
   day:{region}:{day}       one finished UTC day: per house and item [median lowest price, median
-                           quantity, sold that day, hours covered]. day = days since 1970, as the addon counts.
+                           quantity, sold that day, hours covered, certainly sold that day]. day = days since 1970, as the addon counts.
 State between runs (previous listings, the day so far) lives in the Actions cache, in state/.
 Logs print counts only. Needs BLIZZARD_CLIENT_ID, BLIZZARD_CLIENT_SECRET, CF_KV_TOKEN.
 """
@@ -116,14 +119,16 @@ def summarise(rows):
     return out
 
 def sold_between(prev, now):
-    sold = {}
+    """(sold estimate, certainly sold) per item between two snapshots."""
+    sold, certain = {}, {}
     for aid, (item, q, tl) in prev.items():
         cur = now.get(aid)
         if cur is None:
             if tl not in EXPIRING: sold[item] = sold.get(item, 0) + q
-        elif cur[1] < q:  # a commodity listing partly bought
+        elif cur[1] < q:  # a commodity listing partly bought: only a buyer can do that
             sold[item] = sold.get(item, 0) + (q - cur[1])
-    return sold
+            certain[item] = certain.get(item, 0) + (q - cur[1])
+    return sold, certain
 
 def run_region(region):
     print(f"== {region}")
@@ -142,7 +147,8 @@ def run_region(region):
         day = st["day"]
         out = {}
         for hid, items in st["acc"].items():
-            out[hid] = {i: [round(statistics.median(v["p"])), round(statistics.median(v["q"])), v["s"], round(v["h"], 2)] for i, v in items.items() if v["p"]}
+            out[hid] = {i: [round(statistics.median(v["p"])), round(statistics.median(v["q"])), v["s"], round(v["h"], 2), v.get("c", 0)]
+                        for i, v in items.items() if v["p"]}
         kv_put(f"day:{region}:{day}", {"v": 1, "region": region, "day": day, "map": hmap, "houses": out})
         st["acc"] = {}
     st["day"] = today
@@ -155,20 +161,21 @@ def run_region(region):
             continue  # same snapshot as last time
         prev = st["listings"].get(hid)
         hours = (now - st["seen"][hid]["t"]) / 3600 if hid in st["seen"] else 0
-        sold = sold_between(prev, rows) if prev and 0 < hours <= 3 else {}
+        sold, certain = sold_between(prev, rows) if prev and 0 < hours <= 3 else ({}, {})
         summ = summarise(rows)
         items = {}
         acc = st["acc"].setdefault(hid, {})
         for item, (mn, depth, qty, n) in summ.items():
             s = sold.get(item, 0)
-            items[str(item)] = [mn, depth, qty, n, s, round(hours, 2) if sold else 0]
-            a = acc.setdefault(str(item), {"p": [], "q": [], "s": 0, "h": 0})
+            items[str(item)] = [mn, depth, qty, n, s, round(hours, 2) if sold else 0, certain.get(item, 0)]
+            a = acc.setdefault(str(item), {"p": [], "q": [], "s": 0, "h": 0, "c": 0})
             a["p"].append(mn); a["q"].append(qty)
         if sold:
             for item in summ: acc[str(item)]["h"] += hours
             for item, s in sold.items():
-                a = acc.setdefault(str(item), {"p": [], "q": [], "s": 0, "h": hours})
+                a = acc.setdefault(str(item), {"p": [], "q": [], "s": 0, "h": hours, "c": 0})
                 a["s"] += s
+                a["c"] = a.get("c", 0) + certain.get(item, 0)
         latest["houses"][hid] = {"name": h.get("name"), "t": now, "items": items}
         st["listings"][hid] = {aid: [v[0], v[1], v[3]] for aid, v in rows.items()}
         st["seen"][hid] = {"t": now, "digest": digest}

@@ -81,6 +81,42 @@ def shrank(new_rows, old):
     return new_rows == 0 or (old_rows >= 200 and new_rows < old_rows * 0.5)
 
 
+FLOOR_DAYS = 7      # finished UTC days of Blizzard snapshots behind the "at least N sold a day" floor
+FLOOR_MIN_HOURS = 12  # less compared time than this and no floor is given
+
+
+def floors(wanted):
+    """At least this many sold a day, per market key and item, from Blizzard's hourly snapshots.
+
+    Counts only stacks that were partly bought while still listed (tools/fetch.py, "certainly sold"):
+    a cancel removes a whole listing, so this can't include cancels or expiries. It misses every listing
+    bought out whole, so it's a floor, never an estimate of the total. Days from before fetch.py counted
+    it (rows of 4) are skipped, not read as zero. House ids come from config/houses.json.
+    """
+    from pathlib import Path
+    houses = json.loads((Path(__file__).resolve().parent.parent / "config" / "houses.json").read_text())
+    today = int(time.time()) // 86400
+    acc = {}
+    for region in ("us", "eu"):
+        hmap = houses.get(region, {})
+        for day in range(today - FLOOR_DAYS, today):
+            d = kv_get(f"day:{region}:{day}")
+            if not d: continue
+            for hid, items in (d.get("houses") or {}).items():
+                m = (hmap.get(hid) or {}).get("market")
+                mk = f"{region.upper()}:{m}" if m else None
+                if mk not in wanted: continue
+                for item, v in items.items():
+                    if len(v) < 5 or not v[3] or v[3] <= 0: continue
+                    a = acc.setdefault(mk, {}).setdefault(item, [0, 0.0])
+                    a[0] += v[4]; a[1] += v[3]
+    out = {}
+    for mk, items in acc.items():
+        f = {i: round(c * 24 / h, 1) for i, (c, h) in items.items() if c > 0 and h >= FLOOR_MIN_HOURS}
+        if f: out[mk] = f
+    return out
+
+
 THIN_SHARE = 0.4  # a house is "thin" below 40% of the best house of its kind in the same run
 
 
@@ -115,6 +151,11 @@ def main():
     every = sorted({h for hs in markets.values() for h in hs})
     j = public_market(want["ids"], every)
     print(f"  {len(want['ids'])} items asked, {len(j['items'])} named, {len(j['prices'])} prices ({len(every)} houses)")
+    try:
+        floor = {} if DRY else floors(set(every))
+        print(f"  sales floors: {sum(len(v) for v in floor.values())} items across {len(floor)} houses")
+    except Exception as e:  # the floor is extra: never let it stop the page numbers
+        print(f"  sales floors skipped: {type(e).__name__}: {e}"); floor = {}
     now, kept, status = int(time.time()), 0, {}
     cov = coverage(j, every)
     for h, c in cov.items():
@@ -123,7 +164,8 @@ def main():
         hs = set(houses)
         part = {"now": j["now"], "items": j["items"],
                 "stats": [s for s in j.get("stats") or [] if s.get("market_key") in hs],
-                "prices": [p for p in j["prices"] if p[0] in hs]}
+                "prices": [p for p in j["prices"] if p[0] in hs],
+                "floor": {h: floor[h] for h in houses if h in floor}}
         n = len(part["prices"])
         old = None if DRY else kv_get(f"market:{slug}")
         if shrank(n, old):
