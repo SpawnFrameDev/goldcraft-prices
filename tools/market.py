@@ -5,9 +5,13 @@ database the call takes longer, which was nearly every time a page asked (once e
 pages kept showing their saved copy. This job asks instead: the first try warms the database, a retry
 answers in about a second. The page works out the same numbers from the saved copy as before.
 
-Reads the item list from spawnframe.dev/api/market-ids (built from the same recipes as the pages), keeps
-only the houses the pages show, and writes KV key "market" = {"saved": unix time, "j": public_market()}.
-Uses only the public key, the same one the website uses. Logs print counts only.
+Reads the item list from spawnframe.dev/api/market-ids (built from the same recipes as the pages), asks for
+only the houses the pages show, and writes one KV key per game market, "market:us-normal" etc. =
+{"saved": unix time, "j": that market's public_market() numbers}. "market" (US Normal) is still written for
+older copies of the site. Uses only the public key, the same one the website uses. Logs print counts only.
+
+Safety (2026-12-14): a market's saved copy is the pages' last good copy too, so a new copy that lost more
+than half its prices (or all of them) is not written; the old one stays and the run says so.
 """
 import gzip, json, os, time, urllib.error, urllib.parse, urllib.request
 
@@ -28,8 +32,8 @@ def read(req, timeout):
     return json.loads(body)
 
 
-def public_market(ids, tries=4):
-    body = json.dumps({"ids": ids}).encode()
+def public_market(ids, markets=None, tries=4):
+    body = json.dumps({"ids": ids, **({"markets": markets} if markets else {})}).encode()
     for i in range(tries):
         t = time.time()
         try:
@@ -60,14 +64,45 @@ def kv_put(key, obj):
     print(f"  wrote {key}: {len(body)/1e6:.2f} MB")
 
 
+def kv_get(key):
+    req = urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/storage/kv/namespaces/{KV_NS}/values/{urllib.parse.quote(key, safe='')}",
+                                 headers={"Authorization": f"Bearer {os.environ['CF_KV_TOKEN']}"})
+    try:
+        return json.load(urllib.request.urlopen(req, timeout=60))
+    except urllib.error.HTTPError as e:
+        if e.code == 404: return None
+        raise
+
+
+def shrank(new_rows, old):
+    """True if a new copy shouldn't replace the saved one: it lost everything, or more than half."""
+    old_rows = len(((old or {}).get("j") or {}).get("prices") or [])
+    if old_rows == 0: return False
+    return new_rows == 0 or (old_rows >= 200 and new_rows < old_rows * 0.5)
+
+
 def main():
     want = read(urllib.request.Request(f"{SITE}/api/market-ids", headers=UA), 30)
-    houses = set(want["houses"])
-    j = public_market(want["ids"])
-    before = len(j["prices"])
-    j["prices"] = [p for p in j["prices"] if p[0] in houses]
-    print(f"  {len(want['ids'])} items asked, {len(j['items'])} named, {len(j['prices'])} of {before} prices kept ({len(houses)} houses)")
-    kv_put("market", {"saved": int(time.time()), "j": j})
+    markets = want.get("markets") or {"us-normal": want["houses"]}
+    every = sorted({h for hs in markets.values() for h in hs})
+    j = public_market(want["ids"], every)
+    print(f"  {len(want['ids'])} items asked, {len(j['items'])} named, {len(j['prices'])} prices ({len(every)} houses)")
+    now, kept = int(time.time()), 0
+    for slug, houses in markets.items():
+        hs = set(houses)
+        part = {"now": j["now"], "items": j["items"],
+                "stats": [s for s in j.get("stats") or [] if s.get("market_key") in hs],
+                "prices": [p for p in j["prices"] if p[0] in hs]}
+        n = len(part["prices"])
+        old = None if DRY else kv_get(f"market:{slug}")
+        if shrank(n, old):
+            print(f"  {slug}: {n} prices, saved copy has {len(old['j']['prices'])}: not replaced")
+            continue
+        kv_put(f"market:{slug}", {"saved": now, "j": part}); kept += 1
+        if slug == "us-normal":
+            kv_put("market", {"saved": now, "j": part})
+    if kept < len(markets):
+        raise SystemExit(f"{len(markets) - kept} market(s) kept their older copy")
 
 
 if __name__ == "__main__":
