@@ -81,6 +81,34 @@ def shrank(new_rows, old):
     return new_rows == 0 or (old_rows >= 200 and new_rows < old_rows * 0.5)
 
 
+THIN_SHARE = 0.4  # a house is "thin" below 40% of the best house of its kind in the same run
+
+
+def coverage(j, houses):
+    """Per house: prices in the 3-day window, hours since its freshest scan, players this week, and a state.
+
+    "ok", "thin" (scanned, but well below the best house of its kind today) or "none" (no price in the
+    window: nobody has scanned it for 3 days, or its scans held none of the page items). Neutral houses
+    list far fewer items than faction houses (about 1,000 vs 1,650 page items when fully scanned,
+    Dec 2026), so each kind is compared only with its own kind. This is coverage, not a failed refresh.
+    """
+    count = {h: 0 for h in houses}
+    for p in j["prices"]:
+        if p[0] in count: count[p[0]] += 1
+    stats = {s["market_key"]: s for s in j.get("stats") or []}
+    kind = lambda h: "neutral" if h.endswith(":Neutral") else "faction"
+    best = {}
+    for h, n in count.items(): best[kind(h)] = max(best.get(kind(h), 0), n)
+    out = {}
+    for h, n in count.items():
+        st = stats.get(h) or {}
+        fresh = st.get("freshest")
+        out[h] = {"prices": n, "scan_h": round((j["now"] - fresh) / 3600, 1) if fresh else None,
+                  "players_week": st.get("players_week", 0),
+                  "state": "none" if n == 0 else ("thin" if n < THIN_SHARE * best[kind(h)] else "ok")}
+    return out
+
+
 def main():
     want = read(urllib.request.Request(f"{SITE}/api/market-ids", headers=UA), 30)
     markets = want.get("markets") or {"us-normal": want["houses"]}
@@ -88,6 +116,9 @@ def main():
     j = public_market(want["ids"], every)
     print(f"  {len(want['ids'])} items asked, {len(j['items'])} named, {len(j['prices'])} prices ({len(every)} houses)")
     now, kept, status = int(time.time()), 0, {}
+    cov = coverage(j, every)
+    for h, c in cov.items():
+        if c["state"] != "ok": print(f"  {h}: {c['state']} coverage, {c['prices']} prices, last scan {c['scan_h']} h ago")
     for slug, houses in markets.items():
         hs = set(houses)
         part = {"now": j["now"], "items": j["items"],
@@ -97,10 +128,11 @@ def main():
         old = None if DRY else kv_get(f"market:{slug}")
         if shrank(n, old):
             print(f"  {slug}: {n} prices, saved copy has {len(old['j']['prices'])}: not replaced")
-            status[slug] = {"saved": old["saved"], "prices": len(old["j"]["prices"]), "refused": n}
+            status[slug] = {"saved": old["saved"], "prices": len(old["j"]["prices"]), "refused": n,
+                            "houses": {h: cov[h] for h in houses}}
             continue
         kv_put(f"market:{slug}", {"saved": now, "j": part}); kept += 1
-        status[slug] = {"saved": now, "prices": n}
+        status[slug] = {"saved": now, "prices": n, "houses": {h: cov[h] for h in houses}}
         if slug == "us-normal":
             kv_put("market", {"saved": now, "j": part})
     # a few hundred bytes for /api/prices/status.json and the daily report
