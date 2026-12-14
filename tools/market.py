@@ -87,7 +87,7 @@ def main():
     every = sorted({h for hs in markets.values() for h in hs})
     j = public_market(want["ids"], every)
     print(f"  {len(want['ids'])} items asked, {len(j['items'])} named, {len(j['prices'])} prices ({len(every)} houses)")
-    now, kept = int(time.time()), 0
+    now, kept, status = int(time.time()), 0, {}
     for slug, houses in markets.items():
         hs = set(houses)
         part = {"now": j["now"], "items": j["items"],
@@ -97,10 +97,14 @@ def main():
         old = None if DRY else kv_get(f"market:{slug}")
         if shrank(n, old):
             print(f"  {slug}: {n} prices, saved copy has {len(old['j']['prices'])}: not replaced")
+            status[slug] = {"saved": old["saved"], "prices": len(old["j"]["prices"]), "refused": n}
             continue
         kv_put(f"market:{slug}", {"saved": now, "j": part}); kept += 1
+        status[slug] = {"saved": now, "prices": n}
         if slug == "us-normal":
             kv_put("market", {"saved": now, "j": part})
+    # a few hundred bytes for /api/prices/status.json and the daily report
+    kv_put("market:status", {"t": now, "markets": status})
     if kept < len(markets):
         raise SystemExit(f"{len(markets) - kept} market(s) kept their older copy")
 
