@@ -23,9 +23,10 @@ jobs:
           BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
           BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
           CF_KV_TOKEN: ${{ secrets.CF_KV_TOKEN }}
-      # numbers for spawnframe.dev's market pages (tools/market.py); a failure here leaves the prices alone
+      # numbers for spawnframe.dev's market pages (tools/market.py). Blizzard prices are already saved when
+      # this runs, so a failure here leaves them alone, but it marks the run failed (2026-12-14): it used to
+      # be hidden as a success, and the pages went 3+ hours without fresh numbers before anyone noticed.
       - run: python3 tools/market.py
-        continue-on-error: true
         env:
           DRY_RUN: ${{ inputs.dry_run || '0' }}
           CF_KV_TOKEN: ${{ secrets.CF_KV_TOKEN }}
