@@ -1,5 +1,5 @@
 {
-  "_about": "Which Blizzard auction house id is which GoldCraftForever market. Probed 2026-12-07 by matching 2,000 items against players' own scans: US 111 = Normal Alliance (3.6% price error), 113 = PvP Horde, 116 = PvP Neutral. The rest follow the same pattern and are marked verified=false until a player's scan confirms them. 112, 115, 118 are always empty. 2026-12-08: EU 113 = PvP Horde and EU 116 = PvP Neutral confirmed the same way, so the layout is the same in both regions.",
+  "_about": "Which Blizzard auction house id is which GoldCraftForever market. Probed 2026-12-07 by matching 2,000 items against players' own scans: US 111 = Normal Alliance (3.6% price error), 113 = PvP Horde, 116 = PvP Neutral. The rest follow the same pattern and are marked verified=false until a player's scan confirms them. 112, 115, 118 are always empty. 2026-12-08: EU 113 = PvP Horde and EU 116 = PvP Neutral confirmed the same way, so the layout is the same in both regions. 2026-12-15: US 114 = Normal Horde (0.5% median price difference from 1,622 fresh player prices, 22% from PvP Horde) and EU 110 = PvP Alliance (2.8%, vs 21% from Normal Alliance) confirmed the same way.",
   "us": {
     "110": {
       "market": "PvP:Alliance",
@@ -19,7 +19,7 @@
     },
     "114": {
       "market": "Normal:Horde",
-      "verified": false
+      "verified": true
     },
     "117": {
       "market": "Normal:Neutral",
@@ -53,7 +53,7 @@
   "eu": {
     "110": {
       "market": "PvP:Alliance",
-      "verified": false
+      "verified": true
     },
     "113": {
       "market": "PvP:Horde",

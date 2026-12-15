@@ -10,10 +10,20 @@ only the houses the pages show, and writes one KV key per game market, "market:u
 {"saved": unix time, "j": that market's public_market() numbers}. "market" (US Normal) is still written for
 older copies of the site. Uses only the public key, the same one the website uses. Logs print counts only.
 
+Blizzard's hourly snapshots (2026-12-15): every house's prices come from Blizzard's own hourly snapshot
+(latest:{region}, written by tools/fetch.py a minute earlier) unless a player's shared scan of that house is
+newer, which wins (in-game scans are real time). "Usually" is the median of the last 14 days' daily prices,
+from whichever source has more days: Blizzard's daily summaries (day:{region}:{day}, since 2026-12-08)
+build that history for every house even with no players. "Sold a day" stays player-measured only (whole
+listings vanishing can't be told apart from cancels); the "at least" floor is the Blizzard-side number.
+Each price row carries its source as a 10th value: "b" Blizzard snapshot, "p" shared by players. Item names
+Supabase doesn't have come from Blizzard's item API, saved in state/item_names.json between runs.
+
 Safety (2026-12-14): a market's saved copy is the pages' last good copy too, so a new copy that lost more
 than half its prices (or all of them) is not written; the old one stays and the run says so.
 """
-import gzip, json, os, time, urllib.error, urllib.parse, urllib.request
+import base64, gzip, json, os, statistics, time, urllib.error, urllib.parse, urllib.request
+from pathlib import Path
 
 ACCOUNT = "1822f2ccf61fba711a3c5916f8c4ef75"
 KV_NS = "7d748596b2fb44d88b59a046445c28fc"  # goldcraft-prices, bound as PRICES_KV on the site
@@ -85,36 +95,106 @@ FLOOR_DAYS = 7      # finished UTC days of Blizzard snapshots behind the "at lea
 FLOOR_MIN_HOURS = 12  # less compared time than this and no floor is given
 
 
-def floors(wanted):
-    """At least this many sold a day, per market key and item, from Blizzard's hourly snapshots.
+USUAL_DAYS = 14     # "usually" = median of this many finished days, as public_market() does for players
+HOUSES = json.loads((Path(__file__).resolve().parent.parent / "config" / "houses.json").read_text())
 
-    Counts only stacks that were partly bought while still listed (tools/fetch.py, "certainly sold"):
-    a cancel removes a whole listing, so this can't include cancels or expiries. It misses every listing
-    bought out whole, so it's a floor, never an estimate of the total. Days from before fetch.py counted
-    it (rows of 4) are skipped, not read as zero. House ids come from config/houses.json.
+
+def blizzard(wanted, ids):
+    """Blizzard's side, from KV, in one pass over each region's latest snapshot and the last 14 days:
+      latest[mk] = (snapshot time, {item: [price now, depth, quantity, ...]})   page items only
+      hist[mk][item] = [daily median price, ...]                                  usual-price history
+      floor[mk][item] = at least this many sold a day (last 7 finished days; see below)
+    The floor counts only stacks that were partly bought while still listed (tools/fetch.py, "certainly
+    sold"): a cancel removes a whole listing, so this can't include cancels or expiries. It misses every
+    listing bought out whole, so it's a floor, never an estimate of the total. Day rows from before
+    fetch.py counted it (rows of 4) are skipped, not read as zero.
     """
-    from pathlib import Path
-    houses = json.loads((Path(__file__).resolve().parent.parent / "config" / "houses.json").read_text())
     today = int(time.time()) // 86400
-    acc = {}
+    latest, hist, acc = {}, {}, {}
     for region in ("us", "eu"):
-        hmap = houses.get(region, {})
-        for day in range(today - FLOOR_DAYS, today):
+        hmap = HOUSES.get(region, {})
+        mkof = lambda hid: (f"{region.upper()}:{hmap[hid]['market']}" if hid in hmap else None)
+        l = kv_get(f"latest:{region}") or {}
+        for hid, h in (l.get("houses") or {}).items():
+            mk = mkof(hid)
+            if mk not in wanted: continue
+            latest[mk] = (h.get("t") or 0, {i: v for i, v in (h.get("items") or {}).items() if i in ids})
+        for day in range(today - USUAL_DAYS, today):
             d = kv_get(f"day:{region}:{day}")
             if not d: continue
             for hid, items in (d.get("houses") or {}).items():
-                m = (hmap.get(hid) or {}).get("market")
-                mk = f"{region.upper()}:{m}" if m else None
+                mk = mkof(hid)
                 if mk not in wanted: continue
+                hm = hist.setdefault(mk, {})
                 for item, v in items.items():
-                    if len(v) < 5 or not v[3] or v[3] <= 0: continue
-                    a = acc.setdefault(mk, {}).setdefault(item, [0, 0.0])
-                    a[0] += v[4]; a[1] += v[3]
-    out = {}
+                    if item not in ids: continue
+                    if v[0] > 0: hm.setdefault(item, []).append(v[0])
+                    if day >= today - FLOOR_DAYS and len(v) >= 5 and v[3] and v[3] > 0:
+                        a = acc.setdefault(mk, {}).setdefault(item, [0, 0.0])
+                        a[0] += v[4]; a[1] += v[3]
+    floor = {}
     for mk, items in acc.items():
         f = {i: round(c * 24 / h, 1) for i, (c, h) in items.items() if c > 0 and h >= FLOOR_MIN_HOURS}
-        if f: out[mk] = f
+        if f: floor[mk] = f
+    return latest, hist, floor
+
+
+def merge(j, latest, hist):
+    """Blizzard's snapshot for every house, a player's scan where it's newer. Returns the merged rows
+    [mk, item, time, price now, depth, quantity, usual, days, sold a day, source]."""
+    players = {(p[0], str(p[1])): p for p in j["prices"]}
+    out = []
+    for mk, (t, items) in latest.items():
+        for i, v in items.items():
+            if not v or not v[0] or v[0] <= 0: continue
+            h = (hist.get(mk) or {}).get(i) or []
+            p = players.pop((mk, i), None)
+            if p and (p[2] or 0) >= t:
+                row, src = list(p[:6]), "p"
+            else:
+                row, src = [mk, int(i), t, v[0], v[1], v[2]], "b"
+            pu, pd = (p[6], p[7] or 0) if p else (None, 0)
+            usual, days = (int(statistics.median(h)), len(h)) if h and len(h) >= pd else (pu, pd)
+            out.append(row + [usual, days, p[8] if p else None, src])
+    for p in players.values():  # houses or items Blizzard's snapshot doesn't have
+        out.append(list(p[:9]) + [None] * (9 - len(p)) + ["p"])
     return out
+
+
+NAMES = Path("state") / "item_names.json"
+
+
+def fill_names(j, ids):
+    """Names for page items Supabase has never seen (no player has scanned them), from Blizzard's item API.
+    Saved between runs; at most 500 lookups a run. Vendor price stays empty: Blizzard's purchase price is
+    set even on items no vendor sells, and the pages would treat it as a vendor price."""
+    missing = [i for i in ids if i not in j["items"]]
+    if not missing: return
+    cache = {}
+    try: cache = json.loads(NAMES.read_text())
+    except Exception: pass
+    todo = [i for i in missing if i not in cache][:500]
+    if todo and os.environ.get("BLIZZARD_CLIENT_ID"):
+        cid, sec = os.environ["BLIZZARD_CLIENT_ID"], os.environ["BLIZZARD_CLIENT_SECRET"]
+        tok = json.load(urllib.request.urlopen(urllib.request.Request("https://oauth.battle.net/token", data=b"grant_type=client_credentials",
+              headers={"Authorization": "Basic " + base64.b64encode(f"{cid}:{sec}".encode()).decode()}), timeout=30))["access_token"]
+        got = 0
+        for i in todo:
+            name = None
+            for ns in ("static-forever-us", "static-us"):
+                try:
+                    r = json.load(urllib.request.urlopen(urllib.request.Request(
+                        f"https://us.api.blizzard.com/data/wow/item/{i}?namespace={ns}&locale=en_US",
+                        headers={"Authorization": f"Bearer {tok}"}), timeout=20))
+                    name = r.get("name")
+                    if name: break
+                except Exception:
+                    pass
+            cache[i] = name or ""; got += bool(name)
+        print(f"  item names: looked up {len(todo)}, found {got}")
+        NAMES.parent.mkdir(exist_ok=True); NAMES.write_text(json.dumps(cache))
+    for i in missing:
+        if cache.get(i): j["items"][i] = [cache[i], None]
 
 
 THIN_SHARE = 0.4  # a house is "thin" below 40% of the best house of its kind in the same run
@@ -151,13 +231,31 @@ def main():
     every = sorted({h for hs in markets.values() for h in hs})
     j = public_market(want["ids"], every)
     print(f"  {len(want['ids'])} items asked, {len(j['items'])} named, {len(j['prices'])} prices ({len(every)} houses)")
+    ids = {str(i) for i in want["ids"]}
+    latest, hist, floor = blizzard(set(every), ids)
+    print(f"  Blizzard: {len(latest)} of {len(every)} houses, {sum(len(v[1]) for v in latest.values())} prices, "
+          f"history for {sum(len(v) for v in hist.values())} house-items, sales floors for {sum(len(v) for v in floor.values())}")
+    cov = coverage(j, every)  # players' own coverage: what the Companion adds, tracked on its own
+    j["prices"] = merge(j, latest, hist)
     try:
-        floor = {} if DRY else floors(set(every))
-        print(f"  sales floors: {sum(len(v) for v in floor.values())} items across {len(floor)} houses")
-    except Exception as e:  # the floor is extra: never let it stop the page numbers
-        print(f"  sales floors skipped: {type(e).__name__}: {e}"); floor = {}
+        fill_names(j, ids)
+    except Exception as e:  # names are extra: an unnamed item still shows as "Item 123"
+        print(f"  item names skipped: {type(e).__name__}")
+    stats = {st["market_key"]: st for st in j.get("stats") or []}
+    for h in every:
+        st = stats.setdefault(h, {"market_key": h, "items": 0, "freshest": None, "players_week": 0, "players_today": 0})
+        st["blizzard"] = latest[h][0] if h in latest else None
+        st["items_all"] = sum(1 for p in j["prices"] if p[0] == h)
+    j["stats"] = list(stats.values())
+    for h in every:
+        cov[h]["blizzard"] = sum(1 for p in j["prices"] if p[0] == h and p[-1] == "b")
+        cov[h]["all"] = stats[h]["items_all"]
+        cov[h]["blizzard_h"] = round((j["now"] - latest[h][0]) / 3600, 1) if h in latest else None
+        if h not in latest: print(f"  {h}: no Blizzard snapshot")
+    src = {}
+    for p in j["prices"]: src[p[-1]] = src.get(p[-1], 0) + 1
+    print(f"  merged: {len(j['prices'])} prices ({src.get('b', 0)} Blizzard snapshot, {src.get('p', 0)} players' newer scans)")
     now, kept, status = int(time.time()), 0, {}
-    cov = coverage(j, every)
     for h, c in cov.items():
         if c["state"] != "ok": print(f"  {h}: {c['state']} coverage, {c['prices']} prices, last scan {c['scan_h']} h ago")
     for slug, houses in markets.items():
