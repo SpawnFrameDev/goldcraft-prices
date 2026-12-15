@@ -169,9 +169,15 @@ def main():
         n = len(part["prices"])
         old = None if DRY else kv_get(f"market:{slug}")
         if shrank(n, old):
-            print(f"  {slug}: {n} prices, saved copy has {len(old['j']['prices'])}: not replaced")
+            # Nobody scanned any of its houses inside the 3-day window: that's coverage, not a broken
+            # refresh, so keep the saved copy without failing the run (else a failure email every hour
+            # until a player scans). Anything else that empties or halves a copy still fails it. (2026-12-15)
+            aged = n == 0 and all(cov[h]["scan_h"] is None or cov[h]["scan_h"] >= 72 for h in houses)
+            print(f"  {slug}: {n} prices, saved copy has {len(old['j']['prices'])}: not replaced"
+                  + (" (no scans in 3 days: coverage, not a fault)" if aged else ""))
             status[slug] = {"saved": old["saved"], "prices": len(old["j"]["prices"]), "refused": n,
-                            "houses": {h: cov[h] for h in houses}}
+                            "houses": {h: cov[h] for h in houses}, **({"aged_out": True} if aged else {})}
+            if aged: kept += 1
             continue
         kv_put(f"market:{slug}", {"saved": now, "j": part}); kept += 1
         status[slug] = {"saved": now, "prices": n, "houses": {h: cov[h] for h in houses}}
