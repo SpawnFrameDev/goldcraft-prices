@@ -51,7 +51,7 @@ def public_market(ids, markets=None, tries=4):
                                          headers={**UA, "apikey": KEY, "Content-Type": "application/json",
                                                   "Accept-Encoding": "gzip"})
             j = read(req, 60)
-            if j and j.get("prices"):
+            if j and "now" in j and (j.get("prices") or markets):  # one market can rightly have no player prices
                 print(f"  public_market answered in {time.time() - t:.1f} s (try {i + 1})")
                 return j
             print(f"  public_market came back empty (try {i + 1})")
@@ -61,6 +61,32 @@ def public_market(ids, markets=None, tries=4):
             print(f"  public_market {type(e).__name__} (try {i + 1})")
         time.sleep(5 * (i + 1))
     raise RuntimeError("public_market didn't answer")
+
+
+def players(ids, markets):
+    """Players' shared prices, one call per game market (3 houses each) rather than all 12 houses at once:
+    the anonymous 3 s statement limit was hit on a cold start (HTTP 500 at 3.4-3.9 s, run of 2026-12-16
+    14:52 UTC). A market whose call still fails gets Blizzard's prices alone this run (logged and in
+    market:status); the run fails only if no market answers (then item names are missing too)."""
+    out, missing = None, []
+    for slug, houses in markets.items():
+        try:
+            j = public_market(ids, houses)
+        except RuntimeError:
+            print(f"  {slug}: players' prices didn't answer: Blizzard's prices alone this run")
+            missing += houses
+            continue
+        if out is None:
+            out = {**j, "prices": list(j.get("prices") or []), "stats": list(j.get("stats") or []), "items": dict(j.get("items") or {})}
+        else:
+            out["prices"] += j.get("prices") or []
+            out["stats"] += j.get("stats") or []
+            out["items"].update(j.get("items") or {})
+            out["now"] = max(out["now"], j["now"])
+    if out is None:
+        raise RuntimeError("public_market didn't answer for any market")
+    out["players_missing"] = missing
+    return out
 
 
 def kv_put(key, obj):
@@ -229,7 +255,7 @@ def main():
     want = read(urllib.request.Request(f"{SITE}/api/market-ids", headers=UA), 30)
     markets = want.get("markets") or {"us-normal": want["houses"]}
     every = sorted({h for hs in markets.values() for h in hs})
-    j = public_market(want["ids"], every)
+    j = players(want["ids"], markets)
     print(f"  {len(want['ids'])} items asked, {len(j['items'])} named, {len(j['prices'])} prices ({len(every)} houses)")
     ids = {str(i) for i in want["ids"]}
     latest, hist, floor = blizzard(set(every), ids)
@@ -278,7 +304,8 @@ def main():
             if aged: kept += 1
             continue
         kv_put(f"market:{slug}", {"saved": now, "j": part}); kept += 1
-        status[slug] = {"saved": now, "prices": n, "houses": {h: cov[h] for h in houses}}
+        status[slug] = {"saved": now, "prices": n, "houses": {h: cov[h] for h in houses},
+                        **({"players_missing": True} if set(houses) & set(j.get("players_missing") or []) else {})}
         if slug == "us-normal":
             kv_put("market", {"saved": now, "j": part})
     # a few hundred bytes for /api/prices/status.json and the daily report
