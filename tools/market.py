@@ -64,17 +64,17 @@ def public_market(ids, markets=None, tries=4):
 
 
 def players(ids, markets):
-    """Players' shared prices, one call per game market (3 houses each) rather than all 12 houses at once:
-    the anonymous 3 s statement limit was hit on a cold start (HTTP 500 at 3.4-3.9 s, run of 2026-12-16
-    14:52 UTC). A market whose call still fails gets Blizzard's prices alone this run (logged and in
-    market:status); the run fails only if no market answers (then item names are missing too)."""
+    """Players' shared prices, one call per house rather than all 12 houses at once: the anonymous 3 s
+    statement limit was hit on a cold start (HTTP 500 at 3.4-3.9 s, run of 2026-12-16 14:52 UTC; 3 houses
+    still took 3.5 s cold at 15:07). A house whose call still fails gets Blizzard's prices alone this run
+    (logged and in market:status); the run fails only if no house answers (then item names are missing too)."""
     out, missing = None, []
-    for slug, houses in markets.items():
+    for house in sorted({h for hs in markets.values() for h in hs}):
         try:
-            j = public_market(ids, houses)
+            j = public_market(ids, [house])
         except RuntimeError:
-            print(f"  {slug}: players' prices didn't answer: Blizzard's prices alone this run")
-            missing += houses
+            print(f"  {house}: players' prices didn't answer: Blizzard's prices alone this run")
+            missing.append(house)
             continue
         if out is None:
             out = {**j, "prices": list(j.get("prices") or []), "stats": list(j.get("stats") or []), "items": dict(j.get("items") or {})}
