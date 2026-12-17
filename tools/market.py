@@ -7,8 +7,8 @@ answers in about a second. The page works out the same numbers from the saved co
 
 Reads the item list from spawnframe.dev/api/market-ids (built from the same recipes as the pages), asks for
 only the houses the pages show, and writes one KV key per game market, "market:us-normal" etc. =
-{"saved": unix time, "j": that market's public_market() numbers}. "market" (US Normal) is still written for
-older copies of the site. Uses only the public key, the same one the website uses. Logs print counts only.
+{"saved": unix time, "j": that market's public_market() numbers}. A copy is only rewritten when its numbers
+changed (hash in market:status), to stay well inside KV's 1,000 free writes a day (2026-12-17). Uses only the public key, the same one the website uses. Logs print counts only.
 
 Blizzard's hourly snapshots (2026-12-15): every house's prices come from Blizzard's own hourly snapshot
 (latest:{region}, written by tools/fetch.py a minute earlier) unless a player's shared scan of that house is
@@ -22,7 +22,7 @@ Supabase doesn't have come from Blizzard's item API, saved in state/item_names.j
 Safety (2026-12-14): a market's saved copy is the pages' last good copy too, so a new copy that lost more
 than half its prices (or all of them) is not written; the old one stays and the run says so.
 """
-import base64, gzip, json, os, statistics, time, urllib.error, urllib.parse, urllib.request
+import base64, gzip, hashlib, json, os, statistics, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 ACCOUNT = "1822f2ccf61fba711a3c5916f8c4ef75"
@@ -282,6 +282,12 @@ def main():
     for p in j["prices"]: src[p[-1]] = src.get(p[-1], 0) + 1
     print(f"  merged: {len(j['prices'])} prices ({src.get('b', 0)} Blizzard snapshot, {src.get('p', 0)} players' newer scans)")
     now, kept, status = int(time.time()), 0, {}
+    # KV writes (2026-12-17): the free plan allows 1,000 a day and this job used ~770 (10+ per run, 3 runs an
+    # hour). A market copy whose numbers didn't change since the last run isn't written again; its "saved"
+    # time stays the time its numbers last changed. Each copy's hash is kept in market:status.
+    old_status = (None if DRY else kv_get("market:status")) or {}
+    old_marks = old_status.get("markets") or {}
+    wrote = 0
     for h, c in cov.items():
         if c["state"] != "ok": print(f"  {h}: {c['state']} coverage, {c['prices']} prices, last scan {c['scan_h']} h ago")
     for slug, houses in markets.items():
@@ -303,13 +309,24 @@ def main():
                             "houses": {h: cov[h] for h in houses}, **({"aged_out": True} if aged else {})}
             if aged: kept += 1
             continue
-        kv_put(f"market:{slug}", {"saved": now, "j": part}); kept += 1
-        status[slug] = {"saved": now, "prices": n, "houses": {h: cov[h] for h in houses},
+        digest = hashlib.sha1(json.dumps({k: v for k, v in part.items() if k != "now"}, separators=(",", ":"), sort_keys=True).encode()).hexdigest()[:16]  # "now" is the run time
+        prev = old_marks.get(slug) or {}
+        if prev.get("h") == digest and prev.get("saved") and old is not None:
+            saved = prev["saved"]  # same numbers as the saved copy: nothing to write
+            print(f"  {slug}: unchanged since {time.strftime('%H:%M', time.gmtime(saved))} UTC, not rewritten")
+        else:
+            kv_put(f"market:{slug}", {"saved": now, "j": part}); saved = now; wrote += 1
+        kept += 1
+        status[slug] = {"saved": saved, "prices": n, "h": digest, "houses": {h: cov[h] for h in houses},
                         **({"players_missing": True} if set(houses) & set(j.get("players_missing") or []) else {})}
-        if slug == "us-normal":
-            kv_put("market", {"saved": now, "j": part})
-    # a few hundred bytes for /api/prices/status.json and the daily report
-    kv_put("market:status", {"t": now, "markets": status})
+        # "market" (the pre-Dec-14 US Normal key) is no longer written: the site only falls back to it when
+        # market:us-normal is missing, and its old copy is past the pages' 12 h limit anyway (2026-12-17).
+    # a few KB for /api/prices/status.json and the daily report: written when a copy changed, else at most
+    # once every 55 minutes (coverage hours keep moving, and the report checks this time) (2026-12-17)
+    if wrote or now - (old_status.get("t") or 0) >= 55 * 60:
+        kv_put("market:status", {"t": now, "markets": status})
+    else:
+        print(f"  market:status: no copy changed, last written {(now - old_status['t']) // 60} min ago, not rewritten")
     if kept < len(markets):
         raise SystemExit(f"{len(markets) - kept} market(s) kept their older copy")
 
