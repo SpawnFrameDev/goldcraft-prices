@@ -2,7 +2,8 @@ name: Daily video
 # Makes the 9 AM, 1 PM and 7 PM SpawnFrame Shorts (video/produce.py) about 80 minutes before each window, so Zack
 # can review them on spawnframe.dev/hq/videos. Publishes nothing: Zack posts every video himself.
 # Runs in this public repo so Actions time is free. The music isn't in the repo (Pixabay doesn't allow sharing the
-# track on its own): it's read from Cloudflare KV.
+# track on its own): it's read from Cloudflare KV into the runner's temp folder and never uploaded.
+# Drafts aren't uploaded as Actions artifacts either (those would be public here): they go only to KV, behind HQ's sign-in.
 on:
   schedule:
     - cron: "40 12 * * *"   # 9 AM slot  (7:40 AM EST / 8:40 AM EDT; GitHub schedules are UTC)
@@ -59,10 +60,3 @@ jobs:
             *) SLOT="${SLOT_INPUT:-1pm}" ;;
           esac
           python video/produce.py --slot "$SLOT" --out out $([ "$DRY" = "true" ] && echo --dry-run)
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: video
-          path: out/
-          retention-days: 3
-          if-no-files-found: ignore
