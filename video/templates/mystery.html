@@ -75,13 +75,16 @@ h2{font:700 76px/1.06 Grotesk,sans-serif;letter-spacing:-.02em;margin:0 0 30px}
   const thin = [A, Hd, N].filter((h) => h.listings != null && h.listings < 10);
   const side = (own, t0) => {
     const win = N.profit > own.profit ? N : own;
+    const tick = (h) => (win === h && h.profit > 0 ? "win" : "");   // no tick when even the better house loses money
     return `<div class="card in ${cls(own)}" style="--t:${t0}s"><div class="who">If you're ${own.faction}</div>
-      <div class="row ${win === own ? "win" : ""}"><span>${own.house} house</span><b>${sign(own.profit, own.profit_txt)}</b></div>
-      <div class="row ${win === N ? "win" : ""}"><span>Blackwater</span><b>${sign(N.profit, N.profit_txt)}</b></div></div>`;
+      <div class="row ${tick(own)}"><span>${own.house} house</span><b>${sign(own.profit, own.profit_txt)}</b></div>
+      <div class="row ${tick(N)}"><span>Blackwater</span><b>${sign(N.profit, N.profit_txt)}</b></div></div>`;
   };
   // same wording rules as three-houses.html, plus a small-batch caution when the house you'd sell at is spiking
   const worth = (own) => Math.max(20, 0.1 * copper(own.materials));
   const advice = (own) => {
+    if (own.at_usual < 0 && own.profit < 0) return `Don't craft it at these prices. Sell the materials instead.`;
+    if (own.at_usual < 0) return `It pays today (${own.profit_txt}), but loses at usual prices. Only craft what you can sell now.`;
     const nowN = N.profit - own.profit, usualN = N.at_usual - own.at_usual, w = worth(own);
     const thinN = N.listings != null && N.listings < 10 ? ` Only ${N.listings} listed there, so post a few at a time.` : "";
     const nBetterNow = nowN > w, nBetterUsual = usualN > w, ownBetterUsual = usualN < -w;

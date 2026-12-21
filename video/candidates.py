@@ -194,6 +194,12 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
         own = H[f]
         best[f] = ("Neutral" if N["at_usual"] > own["at_usual"] else f)
     stories, risks = [], []
+    # Zack, Dec 21: few players use Blackwater yet, so skip any recipe where Blackwater is the better place to sell
+    # for either faction, today or at usual prices (differences under 20c or a tenth of the materials don't count)
+    for f in ("Alliance", "Horde"):
+        own, worth = H[f], max(20, 0.1 * H[f]["cost"])
+        if (N["profit"] > 0 and N["profit"] - own["profit"] > worth) or (N["at_usual"] > 0 and N["at_usual"] - own["at_usual"] > worth):
+            return None
 
     # house difference, from one faction's side
     for f in ("Alliance", "Horde"):
@@ -295,7 +301,7 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
     return {
         "score": total, "parts": {"demand": round(demand), "value": round(value), "story": round(story),
                                   "confidence": round(confidence), "novelty": novelty, "access": access},
-        "category": cat, "category_label": CATEGORY[cat], "theme_match": cat == theme,
+        "category": cat, "category_label": CATEGORY[cat], "theme_match": cat == theme, "focus_floor": int(focus["floor"]),
         "profession": prof, "recipe": rname, "item": iname, "headline": hooks[cat], "why": why,
         "template_ready": True, "cooldown": bool(cd),   # the three-houses template shows any of these; new layouts come after the 30-day test
         "material_cost": money(cost),

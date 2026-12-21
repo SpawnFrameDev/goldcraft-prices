@@ -32,11 +32,14 @@ KV = f"https://api.cloudflare.com/client/v4/accounts/{C.ACCOUNT}/storage/kv/name
 READY_DAYS, FILE_TTL = 7, 7 * 86400
 FRESH_H = 2
 # the stories the three-houses layout can tell honestly today; traps and craft-vs-sell need their own text first
-TEMPLATE_READY = {"house_gap", "high_demand", "hidden_profit", "anomaly"}
+TEMPLATE_READY = {"house_gap", "high_demand", "hidden_profit", "anomaly", "trap", "craft_vs_sell"}
+# opening line for the original format when the story isn't "which house pays?"
+PLAIN_HOOK = {"trap": "This looks profitable today. Here's the catch.",
+              "craft_vs_sell": "Stop crafting this. Sell the materials instead."}
 SLOT = {
     "9am": {"label": "9 AM", "prefer": ["high_demand", "hidden_profit"]},
     "1pm": {"label": "1 PM", "prefer": ["house_gap", "hidden_profit", "high_demand"]},
-    "7pm": {"label": "7 PM", "prefer": ["anomaly", "house_gap"]},
+    "7pm": {"label": "7 PM", "prefer": ["anomaly", "trap", "craft_vs_sell", "house_gap"]},
 }
 TAGS = ["#WoWForever", "#WorldofWarcraft", "#wowgold"]
 # Formats: "three-houses" (the original, kept as the control) and "mystery" (experimental, Dec 20). The mystery
@@ -60,7 +63,9 @@ def mystery_hook(cand, story):
     worth = lambda h: max(20, 0.1 * h["profit"] if h["profit"] > 0 else 20)
     if any(h["vs_usual"] and h["vs_usual"] > 25 and h["profit"] - h["at_usual"] > worth(h) for h in story["houses"]):
         return f"This {prof} recipe looks profitable today. But there's a catch."
-    floor = max(x["sold_a_day_at_least"] for x in cand["houses"].values())
+    floor = cand.get("focus_floor") or max(x["sold_a_day_at_least"] for x in cand["houses"].values())
+    if cand["category"] == "craft_vs_sell":
+        return f"This {prof} recipe loses money at every house. Can you guess it?"
     if cand["category"] == "high_demand":
         return f"Can you guess which {prof} recipe sells at least {floor:,} a day?"
     if cand["category"] == "hidden_profit":
@@ -140,12 +145,14 @@ def metadata(cand, story, ref):
     """ref (e.g. SF-20261221-9am) goes at the end of the YouTube description and the Instagram caption, so the
     analytics job can match each platform post back to its content ID without guessing."""
     item, market, when, prof = cand["item"], cand["market"], story["when"], cand["profession"]
-    floor = max(x["sold_a_day_at_least"] for x in cand["houses"].values())
+    floor = cand.get("focus_floor") or max(x["sold_a_day_at_least"] for x in cand["houses"].values())   # same house as the story
     titles = {
         "house_gap": f"Alliance or Horde: where to sell {item} (WoW Forever {market})",
         "high_demand": f"{item} sells {floor:,}+ a day. Worth crafting? (WoW Forever {market})",
         "hidden_profit": f"A cheap {prof} craft worth making: {item} (WoW Forever {market})",
         "anomaly": f"{item}: today's price vs usual, house by house (WoW Forever {market})",
+        "trap": f"{item} looks profitable today. Here's the catch (WoW Forever {market})",
+        "craft_vs_sell": f"Stop crafting {item}: sell the materials instead (WoW Forever {market})",
     }
     title = titles.get(cand["category"], f"Where to sell {item} today (WoW Forever {market})")[:100]
     if story["format"] == "mystery":   # don't give the answer away in the title
@@ -216,6 +223,8 @@ def main():
         if errs:
             summary.append(f"- Skipped {cand['item']} ({cand['market']}): " + "; ".join(errs[:3]))
             continue
+        if cand["category"] in PLAIN_HOOK:
+            story["hook"] = PLAIN_HOOK[cand["category"]]
         fmt = choose_format(a.slot, today, a.format)
         if fmt == "mystery":
             icon = media.icon(cand["item_id"])

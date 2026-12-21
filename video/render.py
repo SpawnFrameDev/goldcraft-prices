@@ -69,8 +69,15 @@ def check(story):
         with sync_playwright() as p:
             b = _browser(p)
             pg = b.new_page(viewport={"width": 1080, "height": 1920})
+            errors = []
+            pg.on("pageerror", lambda e: errors.append(str(e)))
             pg.goto(html.as_uri())
             pg.evaluate("document.fonts.ready")
+            if errors:
+                problems.append("script error: " + errors[0])
+            pg.evaluate(SEEK, 1000)
+            if len(pg.evaluate(MEASURE)) < 5:
+                problems.append("almost nothing on screen at 1 s")
             t = 0.0
             while t < length(story):
                 pg.evaluate(SEEK, t * 1000)
@@ -85,7 +92,7 @@ def check(story):
     # one line per text is enough
     seen, out = set(), []
     for pr in problems:
-        k = pr.split('"')[1]
+        k = pr.split('"')[1] if '"' in pr else pr
         if k not in seen:
             seen.add(k); out.append(pr)
     return out
@@ -98,8 +105,12 @@ def images(story, card_out, cover_out):
         html = page_for(story | {"format": "card"})
         try:
             pg = b.new_page(viewport={"width": 1080, "height": 1350})
+            errors = []
+            pg.on("pageerror", lambda e: errors.append(str(e)))
             pg.goto(html.as_uri())
             pg.evaluate("document.fonts.ready")
+            if errors:
+                raise ValueError("card script error: " + errors[0])
             fit = pg.evaluate("() => { const f = document.getElementById('frame'); return f.scrollHeight <= 1350 && f.scrollWidth <= 1080; }")
             if not fit:
                 raise ValueError("card content doesn't fit 1080x1350")

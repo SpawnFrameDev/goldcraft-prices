@@ -45,9 +45,10 @@
   const sign = (v, t) => `<span class="${v >= 0 ? "pos" : "neg"}">${t}</span>`;
   const side = (own) => {
     const win = N.profit > own.profit ? N : own;
+    const tick = (h) => (win === h && h.profit > 0 ? "win" : "");   // no tick when even the better house loses money
     return `<div class="card ${own.faction[0]}"><div class="who">If you're ${own.faction}</div>
-      <div class="row ${win === own ? "win" : ""}"><span>${own.house}</span><b>${sign(own.profit, own.profit_txt)}</b></div>
-      <div class="row ${win === N ? "win" : ""}"><span>Blackwater</span><b>${sign(N.profit, N.profit_txt)}</b></div></div>`;
+      <div class="row ${tick(own)}"><span>${own.house}</span><b>${sign(own.profit, own.profit_txt)}</b></div>
+      <div class="row ${tick(N)}"><span>Blackwater</span><b>${sign(N.profit, N.profit_txt)}</b></div></div>`;
   };
   const spike = [A, Hd, N].filter((h) => h.vs_usual > 25).sort((x, y) => y.vs_usual - x.vs_usual)[0];
   const thin = [A, Hd, N].filter((h) => h.listings != null && h.listings < 10);
@@ -57,6 +58,8 @@
   const copper = (t) => { let c = 0; (String(t).match(/\d+[gsc]/g) || []).forEach((p) => { c += parseInt(p) * { g: 10000, s: 100, c: 1 }[p.slice(-1)]; }); return c; };
   // the same wording rules as the videos
   const advice = (own) => {
+    if (own.at_usual < 0 && own.profit < 0) return `Don't craft it at these prices. Sell the materials instead.`;
+    if (own.at_usual < 0) return `It pays today (${own.profit_txt}), but loses at usual prices. Only craft what you can sell now.`;
     const w = Math.max(20, 0.1 * copper(own.materials)), nowN = N.profit - own.profit, usualN = N.at_usual - own.at_usual;
     const nBetterNow = nowN > w, nBetterUsual = usualN > w, ownBetterUsual = usualN < -w;
     if (nBetterNow && !ownBetterUsual) return "Sell at Blackwater." + (N.listings != null && N.listings < 10 ? " Post a few at a time." : "");
