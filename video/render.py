@@ -91,6 +91,33 @@ def check(story):
     return out
 
 
+def images(story, card_out, cover_out):
+    """The Instagram market card (1080x1350, card.html) and the Reel/Short cover (the video's opening frame)."""
+    with sync_playwright() as p:
+        b = _browser(p)
+        html = page_for(story | {"format": "card"})
+        try:
+            pg = b.new_page(viewport={"width": 1080, "height": 1350})
+            pg.goto(html.as_uri())
+            pg.evaluate("document.fonts.ready")
+            fit = pg.evaluate("() => { const f = document.getElementById('frame'); return f.scrollHeight <= 1350 && f.scrollWidth <= 1080; }")
+            if not fit:
+                raise ValueError("card content doesn't fit 1080x1350")
+            pg.screenshot(path=str(card_out))
+        finally:
+            html.unlink(missing_ok=True)
+        html = page_for(story)
+        try:
+            pg = b.new_page(viewport={"width": 1080, "height": 1920})
+            pg.goto(html.as_uri())
+            pg.evaluate("document.fonts.ready")
+            pg.evaluate(SEEK, STILLS[story["format"]][0] * 1000)
+            pg.screenshot(path=str(cover_out), type="jpeg", quality=90)
+        finally:
+            html.unlink(missing_ok=True)
+        b.close()
+
+
 def render(story, out, stills=False):
     html = page_for(story)
     out = Path(out)

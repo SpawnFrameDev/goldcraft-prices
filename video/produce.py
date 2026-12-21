@@ -43,7 +43,7 @@ TAGS = ["#WoWForever", "#WorldofWarcraft", "#wowgold"]
 # format is only used once it's listed in FORMATS_ON, after Zack approves the sample. Slot preferences from the
 # COO: morning original, afternoon mystery, evening either (alternating by day so formats and times can be
 # compared separately).
-FORMATS_ON = {"three-houses"}
+FORMATS_ON = {"three-houses", "mystery"}   # mystery approved by Zack, Dec 20
 SLOT_FORMAT = {"9am": "three-houses", "1pm": "mystery", "7pm": "alternate"}
 
 
@@ -249,6 +249,16 @@ def main():
     fname = f"SpawnFrame Short {today:%Y-%m-%d} {a.slot} {cand['item']}.mp4"
     mp4 = out / fname
     R.render(story, mp4)
+    # the Instagram market card and the cover image, from the same checked story (COO, Dec 20)
+    card = cover = None
+    try:
+        icon = story.get("icon") or media.icon(cand["item_id"])
+        R.images(story | {"icon": icon, "profession": cand["profession"], "category_label": cand["category_label"],
+                          "cooldown": cand.get("cooldown", False)},
+                 out / f"{vid}-card.png", out / f"{vid}-cover.jpg")
+        card, cover = out / f"{vid}-card.png", out / f"{vid}-cover.jpg"
+    except Exception as e:
+        summary.append(f"- No market card this time: {e}")
     ref = f"SF-{today:%Y%m%d}-{a.slot}"
     meta = metadata(cand, story, ref)
     entry = {
@@ -258,6 +268,10 @@ def main():
         "parts": cand["parts"], "headline": cand["headline"], "why": cand["why"], "risks": cand["risks"],
         "materials": cand["materials"], "material_cost": cand["material_cost"], "houses": cand["houses"],
         "best_house": cand["best_house"], "snapshot": story["snapshot"], "when": story["when"],
+        "images": bool(card),
+        "card_caption": (f"{cand['item']} · {cand['market']} · WoW Forever market card, snapshot {story['when']}. "
+                         f"{cand['why']}. Listings after fees, not completed sales. Free addon GoldCraftForever: link in bio.\n\n"
+                         + " ".join(TAGS + [f"#{cand['profession'].replace(' ', '')}"]) + f"\n\nRef: {ref}-card"),
         "checks": {"figures": "match", "layout": "inside the safe area", "data_age_min": round((now_ts - story["snapshot"]) / 60)},
         **meta,
     }
@@ -267,6 +281,9 @@ def main():
                 f"- Title: {meta['youtube']['title']}"]
     if not a.dry_run:
         kv_put(f"video:file:{vid}", mp4.read_bytes(), ttl=FILE_TTL, content_type="video/mp4")
+        if card:
+            kv_put(f"video:card:{vid}", card.read_bytes(), ttl=FILE_TTL, content_type="image/png")
+            kv_put(f"video:cover:{vid}", cover.read_bytes(), ttl=FILE_TTL, content_type="image/jpeg")
         ready = [r for r in (kv_get("video:ready") or []) if now_ts - r["made"] < READY_DAYS * 86400 and r["id"] != vid]
         kv_put("video:ready", [entry] + ready)
         history.append({"id": vid, "ref": ref, "status": "ready", "pool": pool, "date": today.isoformat(), "slot": a.slot, "made": now_ts, "item": cand["item"],
