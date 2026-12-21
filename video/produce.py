@@ -1,0 +1,219 @@
+"""Make one ready-to-post SpawnFrame Short with no Claude in the loop (COO, Dec 20 2026).
+
+  python video/produce.py --slot 9am|1pm|7pm [--dry-run] [--out out/]
+
+1. Reads every WoW Forever market copy once (Cloudflare KV, the same data the market pages use) and the
+   public listing counts, and ranks today's stories with candidates.py.
+2. Picks the best story for the slot: 9 AM opportunity, 1 PM comparison, 7 PM emerging change; any story the
+   current layout can tell, scoring at least the publication score, not featured in the last 14 days.
+   Nothing qualifies → no video (the COO: no weak content to fill a quota).
+3. Builds the story with story_three_houses.py (the website's maths) and checks it against the candidate
+   (a second calculation): every figure on screen must match to the copper, and prices must be < 2 hours old.
+4. Measures every text box against the platform safe area at every quarter second, then renders.
+5. Writes the title, description, caption and hashtags, and stores the video and its details in KV for
+   spawnframe.dev/hq/videos, where Zack reviews, downloads and posts it himself. Nothing is published here.
+
+KV keys (PRICES_KV): video:file:<id> (MP4, kept 7 days), video:ready (the last 7 days' videos and details),
+video:history (one row per video, kept for the content performance history).
+"""
+import argparse, datetime as dt, json, os, sys, urllib.parse, urllib.request
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+import candidates as C          # noqa: E402
+import story_three_houses as S  # noqa: E402
+import render as R              # noqa: E402
+
+ET = ZoneInfo("America/New_York")
+KV = f"https://api.cloudflare.com/client/v4/accounts/{C.ACCOUNT}/storage/kv/namespaces/{C.NS}/values/"
+READY_DAYS, FILE_TTL = 7, 7 * 86400
+FRESH_H = 2
+# the stories the three-houses layout can tell honestly today; traps and craft-vs-sell need their own text first
+TEMPLATE_READY = {"house_gap", "high_demand", "hidden_profit", "anomaly"}
+SLOT = {
+    "9am": {"label": "9 AM", "prefer": ["high_demand", "hidden_profit"]},
+    "1pm": {"label": "1 PM", "prefer": ["house_gap", "hidden_profit", "high_demand"]},
+    "7pm": {"label": "7 PM", "prefer": ["anomaly", "house_gap"]},
+}
+TAGS = ["#WoWForever", "#WorldofWarcraft", "#wowgold"]
+
+
+def kv_get(key, binary=False):
+    req = urllib.request.Request(KV + urllib.parse.quote(key, safe=""), headers={"Authorization": f"Bearer {os.environ['CF_KV_TOKEN']}"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            data = r.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+    return data if binary else json.loads(data)
+
+
+def kv_put(key, data, ttl=None, content_type="application/json"):
+    url = KV + urllib.parse.quote(key, safe="") + (f"?expiration_ttl={ttl}" if ttl else "")
+    body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
+    req = urllib.request.Request(url, data=body, method="PUT",
+                                 headers={"Authorization": f"Bearer {os.environ['CF_KV_TOKEN']}", "Content-Type": content_type})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        if not json.loads(r.read()).get("success"):
+            raise RuntimeError(f"KV write failed for {key}")
+
+
+def snapshot_for(cand, market, listings):
+    """The rows the story needs (the item and its materials at all three houses), from the copy already read."""
+    j = market["j"]
+    ids = {cand["item_id"], *[m for m, _ in cand["mats"]]}
+    prefix = cand["market_key"]
+    rows = [r for r in j["prices"] if r[1] in ids and r[0].startswith(prefix + ":")]
+    lst = {}
+    for h in ("Alliance", "Horde", "Neutral"):
+        items = (listings or {}).get("houses", {}).get(h, {}).get("items", {})
+        lst[f"{prefix}:{h}"] = {str(i): (items.get(str(i)) or [None] * 4)[3] for i in ids}
+    return {
+        "market": cand["market"], "market_key": prefix,
+        "snapshot": max(r[2] for r in rows if r[1] == cand["item_id"]),
+        "items": {str(i): j["items"].get(str(i)) for i in ids},
+        "prices": rows,
+        "floor": {f"{prefix}:{h}": {str(i): j.get("floor", {}).get(f"{prefix}:{h}", {}).get(str(i)) or 0 for i in ids}
+                  for h in ("Alliance", "Horde", "Neutral")},
+        "listings": lst,
+    }
+
+
+def verify(story, cand, now_ts):
+    """Every figure the video shows must match the second calculation exactly; data must be fresh."""
+    errs = []
+    if now_ts - story["snapshot"] > FRESH_H * 3600:
+        errs.append(f"snapshot is {(now_ts - story['snapshot']) / 3600:.1f} h old")
+    for h in story["houses"]:
+        c = cand["houses"][h["house"]]
+        pairs = [("profit now", h["profit_txt"], c["profit_now"]), ("profit at usual", h["at_usual_txt"], c["profit_usual"]),
+                 ("listed", h["listed"], c["now"]), ("usual", h["usual"], c["usual"]),
+                 ("vs usual", h["vs_usual"], c["vs_usual"]), ("sold a day", h["at_least_sold"], c["sold_a_day_at_least"]),
+                 ("listings", h["listings"], c["listings"])]
+        for name, shown, check in pairs:
+            if shown != check:
+                errs.append(f"{h['house']} {name}: video {shown!r} vs check {check!r}")
+        if h["usual"] is None or h["at_usual"] is None:
+            errs.append(f"{h['house']}: no usual price")
+    return errs
+
+
+def metadata(cand, story):
+    item, market, when, prof = cand["item"], cand["market"], story["when"], cand["profession"]
+    floor = max(x["sold_a_day_at_least"] for x in cand["houses"].values())
+    titles = {
+        "house_gap": f"Alliance or Horde: where to sell {item} (WoW Forever {market})",
+        "high_demand": f"{item} sells {floor:,}+ a day. Worth crafting? (WoW Forever {market})",
+        "hidden_profit": f"A cheap {prof} craft worth making: {item} (WoW Forever {market})",
+        "anomaly": f"{item}: today's price vs usual, house by house (WoW Forever {market})",
+    }
+    title = titles.get(cand["category"], f"Where to sell {item} today (WoW Forever {market})")[:100]
+    tags = TAGS + [f"#{prof.replace(' ', '')}"]
+    desc = (f"{cand['why']}. {item} on {market}, from Blizzard's own WoW Forever auction house data "
+            f"(snapshot {when}). Blackwater is the neutral house: both factions can use it, and it keeps 15% instead of 5%. "
+            f"Prices change hourly, so check before you sell.\n\n"
+            f"Free addon GoldCraftForever shows every house in game: spawnframe.dev/yt (link on the channel page).\n\n"
+            + " ".join(tags))
+    caption = (f"{cand['headline']} {item} · {market} · WoW Forever, snapshot {when}. "
+               f"Prices change hourly. Free addon GoldCraftForever: link in bio.\n\n" + " ".join(tags))
+    return {"youtube": {"title": title, "description": desc, "link": "https://spawnframe.dev/yt"},
+            "instagram": {"caption": caption, "link": "https://spawnframe.dev/ig (bio)"},
+            "hashtags": tags}
+
+
+def report(lines):
+    print("\n".join(lines))
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+            f.write("\n".join(lines) + "\n")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--slot", choices=SLOT, required=True)
+    ap.add_argument("--dry-run", action="store_true", help="pick, check and render, but store nothing in KV")
+    ap.add_argument("--out", default="out")
+    a = ap.parse_args()
+    now = dt.datetime.now(ET)
+    now_ts = int(now.timestamp())
+    today = now.date()
+    history = kv_get("video:history") or []
+    recent = [(dt.date.fromisoformat(h["date"]), h["item"], h["profession"]) for h in history]
+    recipes = C.load_recipes()
+
+    markets, listings, cands = {}, {}, []
+    for slug, region, ruleset in C.MARKETS:
+        try:
+            markets[slug] = C.load_market(slug, None)
+        except Exception as e:
+            print(f"::warning::{slug}: {e}")
+            continue
+        listings[slug] = C.load_listings(region, ruleset, None)
+        cands += C.evaluate(slug, region, ruleset, markets[slug], listings[slug], recipes, now_ts, recent, today)
+
+    prefer = SLOT[a.slot]["prefer"]
+    ok = [c for c in cands if c["category"] in TEMPLATE_READY and c["score"] >= C.THRESH["publish"]]
+    ok.sort(key=lambda c: (c["category"] not in prefer, -c["score"]))
+    seen, order = set(), []
+    for c in ok:
+        if c["item"] not in seen:
+            seen.add(c["item"]); order.append(c)
+    summary = [f"## {SLOT[a.slot]['label']} video, {now:%b %-d %-I:%M %p} ET",
+               f"{len(cands)} stories found; {len(ok)} the current layout can tell at {C.THRESH['publish']}+; "
+               f"this slot prefers {', '.join(C.CATEGORY[p] for p in prefer)}."]
+    out = Path(a.out)
+    made = None
+    for cand in order[:4]:
+        story = S.build(snapshot_for(cand, markets[cand["market_slug"]], listings[cand["market_slug"]]),
+                        cand["item_id"], [tuple(m) for m in cand["mats"]], cand.get("makes", 1))
+        errs = verify(story, cand, now_ts)
+        if not errs:
+            errs = R.check(story)
+        if errs:
+            summary.append(f"- Skipped {cand['item']} ({cand['market']}): " + "; ".join(errs[:3]))
+            continue
+        made = (cand, story)
+        break
+    if not made:
+        summary.append("**No video this slot**: nothing qualified that passed the checks.")
+        report(summary)
+        return
+    cand, story = made
+    vid = f"{today:%Y%m%d}-{a.slot}-{cand['item_id']}"
+    fname = f"SpawnFrame Short {today:%Y-%m-%d} {a.slot} {cand['item']}.mp4"
+    mp4 = out / fname
+    R.render(story, mp4)
+    meta = metadata(cand, story)
+    entry = {
+        "id": vid, "slot": a.slot, "made": now_ts, "file": fname, "bytes": mp4.stat().st_size,
+        "item": cand["item"], "profession": cand["profession"], "market": cand["market"],
+        "category": cand["category"], "category_label": cand["category_label"], "score": cand["score"],
+        "parts": cand["parts"], "headline": cand["headline"], "why": cand["why"], "risks": cand["risks"],
+        "materials": cand["materials"], "material_cost": cand["material_cost"], "houses": cand["houses"],
+        "best_house": cand["best_house"], "snapshot": story["snapshot"], "when": story["when"],
+        "checks": {"figures": "match", "layout": "inside the safe area", "data_age_min": round((now_ts - story["snapshot"]) / 60)},
+        **meta,
+    }
+    (out / f"{vid}.json").write_text(json.dumps(entry, indent=1, ensure_ascii=False))
+    summary += [f"**{cand['item']}** · {cand['market']} · {cand['category_label']} · {cand['score']}/100",
+                f"- {cand['why']}", f"- Risks: {'; '.join(cand['risks']) or 'none flagged'}",
+                f"- Title: {meta['youtube']['title']}"]
+    if not a.dry_run:
+        kv_put(f"video:file:{vid}", mp4.read_bytes(), ttl=FILE_TTL, content_type="video/mp4")
+        ready = [r for r in (kv_get("video:ready") or []) if now_ts - r["made"] < READY_DAYS * 86400 and r["id"] != vid]
+        kv_put("video:ready", [entry] + ready)
+        history.append({"id": vid, "date": today.isoformat(), "slot": a.slot, "made": now_ts, "item": cand["item"],
+                        "item_id": cand["item_id"], "profession": cand["profession"], "market": cand["market"],
+                        "category": cand["category"], "score": cand["score"], "template": story["format"],
+                        "duration_s": R.LENGTH, "snapshot": story["snapshot"], "youtube_id": None, "instagram_id": None})
+        kv_put("video:history", history)
+        summary.append("Stored for spawnframe.dev/hq/videos.")
+    report(summary)
+
+
+if __name__ == "__main__":
+    main()

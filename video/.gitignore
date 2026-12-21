@@ -1,0 +1,4 @@
+out/
+music/
+templates/_render.html
+__pycache__/
