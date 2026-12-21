@@ -102,7 +102,9 @@ def verify(story, cand, now_ts):
     return errs
 
 
-def metadata(cand, story):
+def metadata(cand, story, ref):
+    """ref (e.g. SF-20261221-9am) goes at the end of the YouTube description and the Instagram caption, so the
+    analytics job can match each platform post back to its content ID without guessing."""
     item, market, when, prof = cand["item"], cand["market"], story["when"], cand["profession"]
     floor = max(x["sold_a_day_at_least"] for x in cand["houses"].values())
     titles = {
@@ -117,9 +119,9 @@ def metadata(cand, story):
             f"(snapshot {when}). Blackwater is the neutral house: both factions can use it, and it keeps 15% instead of 5%. "
             f"Prices change hourly, so check before you sell.\n\n"
             f"Free addon GoldCraftForever shows every house in game: spawnframe.dev/yt (link on the channel page).\n\n"
-            + " ".join(tags))
+            + " ".join(tags) + f"\n\nRef: {ref}")
     caption = (f"{cand['headline']} {item} · {market} · WoW Forever, snapshot {when}. "
-               f"Prices change hourly. Free addon GoldCraftForever: link in bio.\n\n" + " ".join(tags))
+               f"Prices change hourly. Free addon GoldCraftForever: link in bio.\n\n" + " ".join(tags) + f"\n\nRef: {ref}")
     return {"youtube": {"title": title, "description": desc, "link": "https://spawnframe.dev/yt"},
             "instagram": {"caption": caption, "link": "https://spawnframe.dev/ig (bio)"},
             "hashtags": tags}
@@ -142,7 +144,7 @@ def main():
     now_ts = int(now.timestamp())
     today = now.date()
     history = kv_get("video:history") or []
-    recent = [(dt.date.fromisoformat(h["date"]), h["item"], h["profession"]) for h in history]
+    recent = [(dt.date.fromisoformat(h["date"]), h["item"], h.get("profession", "")) for h in history if h.get("item")]
     recipes = C.load_recipes()
 
     markets, listings, cands = {}, {}, []
@@ -178,8 +180,13 @@ def main():
             continue
         made = (cand, story)
         break
+    pool = {"stories": len(cands), "qualified": len(ok), "distinct": len(order)}
     if not made:
         summary.append("**No video this slot**: nothing qualified that passed the checks.")
+        if not a.dry_run:
+            history.append({"id": f"{today:%Y%m%d}-{a.slot}", "date": today.isoformat(), "slot": a.slot, "made": now_ts,
+                            "status": "skipped", "reason": "no qualifying story passed the checks", "pool": pool})
+            kv_put("video:history", history)
         report(summary)
         return
     cand, story = made
@@ -187,10 +194,11 @@ def main():
     fname = f"SpawnFrame Short {today:%Y-%m-%d} {a.slot} {cand['item']}.mp4"
     mp4 = out / fname
     R.render(story, mp4)
-    meta = metadata(cand, story)
+    ref = f"SF-{today:%Y%m%d}-{a.slot}"
+    meta = metadata(cand, story, ref)
     entry = {
-        "id": vid, "slot": a.slot, "made": now_ts, "file": fname, "bytes": mp4.stat().st_size,
-        "item": cand["item"], "profession": cand["profession"], "market": cand["market"],
+        "id": vid, "ref": ref, "status": "ready", "expires": now_ts + FILE_TTL, "pool": pool, "slot": a.slot, "made": now_ts, "file": fname, "bytes": mp4.stat().st_size,
+        "item": cand["item"], "profession": cand["profession"], "market": cand["market"], "market_slug": cand["market_slug"],
         "category": cand["category"], "category_label": cand["category_label"], "score": cand["score"],
         "parts": cand["parts"], "headline": cand["headline"], "why": cand["why"], "risks": cand["risks"],
         "materials": cand["materials"], "material_cost": cand["material_cost"], "houses": cand["houses"],
@@ -206,10 +214,12 @@ def main():
         kv_put(f"video:file:{vid}", mp4.read_bytes(), ttl=FILE_TTL, content_type="video/mp4")
         ready = [r for r in (kv_get("video:ready") or []) if now_ts - r["made"] < READY_DAYS * 86400 and r["id"] != vid]
         kv_put("video:ready", [entry] + ready)
-        history.append({"id": vid, "date": today.isoformat(), "slot": a.slot, "made": now_ts, "item": cand["item"],
+        history.append({"id": vid, "ref": ref, "status": "ready", "pool": pool, "date": today.isoformat(), "slot": a.slot, "made": now_ts, "item": cand["item"],
                         "item_id": cand["item_id"], "profession": cand["profession"], "market": cand["market"],
                         "category": cand["category"], "score": cand["score"], "template": story["format"],
-                        "duration_s": R.LENGTH, "snapshot": story["snapshot"], "youtube_id": None, "instagram_id": None})
+                        "duration_s": R.LENGTH, "snapshot": story["snapshot"],
+                        # filled in by the analytics job when it finds the post (by its Ref line); None = not seen yet
+                        "youtube_id": None, "youtube_published": None, "instagram_id": None, "instagram_published": None})
         kv_put("video:history", history)
         summary.append("Stored for spawnframe.dev/hq/videos.")
     report(summary)
