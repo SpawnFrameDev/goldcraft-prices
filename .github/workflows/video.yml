@@ -9,8 +9,6 @@ on:
     - cron: "40 12 * * *"   # 9 AM slot  (7:40 AM EST / 8:40 AM EDT; GitHub schedules are UTC)
     - cron: "40 16 * * *"   # 1 PM slot  (11:40 AM EST)
     - cron: "40 22 * * *"   # 7 PM slot  (5:40 PM EST)
-  push:
-    branches: [mystery-format]   # TEMP: sample run before merge
   workflow_dispatch:
     inputs:
       slot:
@@ -66,7 +64,7 @@ jobs:
           SLOT_INPUT: ${{ inputs.slot }}
           DRY: ${{ inputs.dry_run }}
           FORMAT: ${{ inputs.format }}
-          SAMPLE: ${{ inputs.sample || github.event_name == 'push' }}
+          SAMPLE: ${{ inputs.sample }}
         run: |
           case "$EVENT_SCHEDULE" in
             "40 12 * * *") SLOT=9am ;;
@@ -74,6 +72,5 @@ jobs:
             "40 22 * * *") SLOT=7pm ;;
             *) SLOT="${SLOT_INPUT:-1pm}" ;;
           esac
-          [ "${{ github.event_name }}" = "push" ] && FORMAT=mystery
           python video/produce.py --slot "$SLOT" --out out $([ "$DRY" = "true" ] && echo --dry-run) \
             $([ -n "$FORMAT" ] && echo --format "$FORMAT") $([ "$SAMPLE" = "true" ] && echo --sample)

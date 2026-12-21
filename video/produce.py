@@ -65,7 +65,7 @@ def mystery_hook(cand, story):
         return f"Can you guess which {prof} recipe sells at least {floor:,} a day?"
     if cand["category"] == "hidden_profit":
         # absolute profit, not a percentage (COO: don't dress up small profits with percentages)
-        best = max((min(h["profit"], h["at_usual"]) for h in story["houses"] if h["faction"] != "Neutral"), default=0)
+        best = max(min(h["profit"], h["at_usual"]) for h in story["houses"])   # Blackwater is open to everyone
         return f"This {prof} recipe makes {S.money(best)} a craft, even at usual prices. Can you guess it?"
     if cand["category"] == "anomaly":
         low = min(story["houses"], key=lambda h: h["vs_usual"] or 0)
