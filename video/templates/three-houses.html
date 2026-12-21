@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- "Which house should you sell at?" 1080x1920, 34 s, SpawnFrame navy/cyan/silver with a small SpawnFrame wordmark
+     on every frame; the product (GoldCraftForever) keeps its gold name on the end card. Filled from window.STORY
+     (story_three_houses.py); rendered frame by frame by render.py.
+     Factions: an Alliance player can sell at the Alliance house or Blackwater (neutral); a Horde player at the Horde
+     house or Blackwater. Every comparison is made from one faction's side; Alliance is never compared with Horde.
+     Scenes cross-fade with no empty frames. The recipe and the main comparison are on screen by 1 s.
+     Content stays between y 300 and 1450 and left of x 910: YouTube and Instagram cover the bottom and right edge. -->
+<style>
+@font-face{font-family:Grotesk;src:url(../fonts/space-grotesk-latin-700-normal.woff2)}
+@font-face{font-family:Jakarta;src:url(../fonts/plus-jakarta-sans-latin-500-normal.woff2);font-weight:500}
+@font-face{font-family:Jakarta;src:url(../fonts/plus-jakarta-sans-latin-600-normal.woff2);font-weight:700}
+@font-face{font-family:Mono;src:url(../fonts/jetbrains-mono-latin-500-normal.woff2)}
+:root{--bg:#060A12;--panel:#0B1324;--line:#233354;--cyan:#00E5FF;--ice:#F4F7FB;--silver:#C5D1E0;--pewter:#8A99B0;
+  --a:#6fa8ff;--h:#ff7a6b;--n:#00E5FF;--good:#3DDC97;--bad:#FF7A7A;--gcf:#ffcc57}
+*{box-sizing:border-box}html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:var(--bg)}
+.frame{position:relative;width:1080px;height:1920px;overflow:hidden;color:var(--ice);font-family:Jakarta,sans-serif;
+  background:radial-gradient(ellipse at 50% 15%,#0f1d38 0%,var(--bg) 62%)}
+.mark{position:absolute;top:118px;left:80px;display:flex;align-items:center;gap:14px;font:700 32px Grotesk;color:var(--silver);opacity:.85;letter-spacing:-.01em}
+.mark img{width:44px;height:44px}
+.top{position:absolute;top:180px;left:80px;right:60px;font:500 29px/1.4 Mono,monospace;color:var(--pewter)}
+.top b{color:var(--cyan);font-weight:500}
+.scene{position:absolute;left:80px;width:830px;top:300px;height:1150px;display:flex;flex-direction:column;justify-content:center;opacity:0;
+  animation:fin .3s ease-out var(--s) both, fout .3s ease-in calc(var(--s) + var(--d) - .3s) forwards}
+.scene.first{animation:fout .3s ease-in calc(var(--d) - .3s) forwards;opacity:1}
+@keyframes fin{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes fout{from{opacity:1}to{opacity:0}}
+.in{animation:pop .4s ease-out var(--t) both}
+@keyframes pop{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+h1{font:700 104px/1.02 Grotesk,sans-serif;letter-spacing:-.03em;margin:0 0 30px}
+h2{font:700 80px/1.06 Grotesk,sans-serif;letter-spacing:-.02em;margin:0 0 34px}
+.kick{font:700 38px Mono;color:var(--cyan);letter-spacing:.05em;text-transform:uppercase;margin-bottom:14px}
+.recipe{font:600 40px/1.35 Jakarta;color:var(--silver);margin-bottom:34px}
+.recipe i{font-style:normal;color:var(--ice)}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+.lab{font:600 42px/1.3 Jakarta;color:var(--silver)}
+.note{font:500 36px/1.42 Jakarta;color:var(--pewter);margin-top:24px}
+.A{--c:var(--a)}.H{--c:var(--h)}.N{--c:var(--n)}
+.pair{display:flex;justify-content:space-between;align-items:baseline;padding:20px 0;border-bottom:2px solid var(--line)}
+.pair .h{font:700 50px Jakarta;border-left:12px solid var(--c);padding-left:22px}
+.pair .h small{display:block;font:500 30px Mono;color:var(--pewter);margin-top:4px}
+.pair .v{font:700 92px Grotesk;letter-spacing:-.02em}
+.card{background:var(--panel);border:2px solid var(--line);border-top:10px solid var(--c);border-radius:22px;padding:24px 34px;margin-bottom:26px}
+.card .who{font:700 44px Jakarta;margin-bottom:8px}
+.row{display:flex;justify-content:space-between;align-items:baseline;font:600 42px Jakarta;color:var(--silver);padding:5px 0}
+.row b{font:700 64px Grotesk;letter-spacing:-.02em}
+.row.win b::after{content:"  ✓";font-size:42px;color:var(--cyan)}
+.bars{margin:6px 0 10px}
+.bh{font:700 40px Jakarta;border-left:12px solid var(--c);padding-left:18px;margin:22px 0 8px}
+.bar{display:flex;align-items:center;gap:18px;margin:6px 0}
+.bar span{width:120px;font:500 30px Mono;color:var(--pewter)}
+.bar i{display:block;height:44px;border-radius:0 8px 8px 0;background:var(--c);transform-origin:left;animation:grow .6s ease-out var(--t) both}
+.bar i.u{background:transparent;border:3px solid var(--c);border-left:none}
+.bar b{font:700 40px Grotesk;white-space:nowrap}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.big{font:700 104px/1.1 Grotesk;letter-spacing:-.03em;margin:6px 0}
+.chip{display:inline-block;font:700 40px/1.35 Jakarta;color:#06121c;background:var(--cyan);border-radius:16px;padding:16px 24px;margin-top:10px}
+.sold{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--line);padding:22px 0}
+.sold .h{font:700 54px Jakarta;border-left:12px solid var(--c);padding-left:22px}
+.sold .v{font:700 100px Grotesk}
+.act{background:var(--panel);border:2px solid var(--line);border-left:12px solid var(--c);border-radius:18px;padding:22px 28px;margin-bottom:22px}
+.act .who{font:700 36px Mono;color:var(--pewter);text-transform:uppercase;letter-spacing:.04em}
+.act p{margin:8px 0 0;font:700 46px/1.25 Jakarta}
+.cta{display:flex;align-items:center;gap:26px;margin-top:34px}
+.cta img{width:110px;height:110px}
+.url{font:700 64px Mono;color:var(--cyan);margin-top:22px}
+</style></head><body><div class="frame" id="frame"></div>
+<script>
+// window.STORY is set by render.py before this runs
+(function () {
+  const S = window.STORY, by = (k) => S.houses.find((h) => h.faction === k);
+  const A = by("Alliance"), Hd = by("Horde"), N = by("Neutral");
+  const nm = (h) => (h.faction === "Neutral" ? "Blackwater" : h.house);
+  const cls = (h) => h.faction[0];
+  const sign = (v, t) => `<span class="${v >= 0 ? "pos" : "neg"}">${t}</span>`;
+  const copper = (t) => { let c = 0; (t.match(/\d+[gsc]/g) || []).forEach((p) => { c += parseInt(p) * { g: 10000, s: 100, c: 1 }[p.slice(-1)]; }); return c; };
+  // the faction whose choice matters most today leads the hook
+  const lead = [A, Hd].sort((x, y) => Math.abs(N.profit - y.profit) - Math.abs(N.profit - x.profit))[0];
+  const spike = [A, Hd, N].reduce((a, b) => ((b.vs_usual || 0) > (a.vs_usual || 0) ? b : a));
+  const thin = [A, Hd, N].filter((h) => h.listings != null && h.listings < 10);
+  const side = (own, key, txt, t0) => {
+    const win = N[key] > own[key] ? N : own;
+    return `<div class="card in ${cls(own)}" style="--t:${t0}s"><div class="who">If you're ${own.faction}</div>
+      <div class="row ${win === own ? "win" : ""}"><span>${own.house} house</span><b>${sign(own[key], own[txt])}</b></div>
+      <div class="row ${win === N ? "win" : ""}"><span>Blackwater</span><b>${sign(N[key], N[txt])}</b></div></div>`;
+  };
+  // one scale for every bar: the highest current or usual price on screen
+  const top = Math.max(...[A, Hd, N].flatMap((h) => [copper(h.listed), copper(h.usual)]));
+  const W = 520, bw = (t) => Math.round((W * copper(t)) / top);
+  const bars = (h, t0) => `<div class="${cls(h)} in" style="--t:${t0}s"><div class="bh">${nm(h)}${h.vs_usual ? ` <span style="font-size:34px;color:var(--silver)">${h.vs_usual > 0 ? "+" : ""}${h.vs_usual}%</span>` : ""}</div>
+    <div class="bar"><span>Now</span><i style="width:${bw(h.listed)}px;--t:${t0 + 0.1}s"></i><b>${h.listed}</b></div>
+    <div class="bar"><span>Usual</span><i class="u" style="width:${bw(h.usual)}px;--t:${t0 + 0.2}s"></i><b>${h.usual}</b></div></div>`;
+  // what to do, for each faction, from today's and usual prices
+  // differences smaller than this aren't worth switching houses for (20c, or a tenth of the materials)
+  const worth = (own) => Math.max(20, 0.1 * copper(own.materials));
+  const advice = (own) => {
+    const nowN = N.profit - own.profit, usualN = N.at_usual - own.at_usual, w = worth(own);
+    const thinN = N.listings != null && N.listings < 10 ? ` Only ${N.listings} listed there, so post a few at a time.` : "";
+    const nBetterNow = nowN > w, nBetterUsual = usualN > w, ownBetterUsual = usualN < -w;
+    if (nBetterNow && !ownBetterUsual) return `Sell at Blackwater.${thinN}`;
+    if (!nBetterNow && !nBetterUsual) return `Sell at your ${own.house} house.`;
+    if (!nBetterNow && nBetterUsual) {
+      if (own.vs_usual > 25) return `Your house pays more today, but its price is ${own.vs_usual}% above usual. If it falls back, Blackwater pays more.`;
+      if (N.vs_usual < -25) return `Your house pays more today, but Blackwater is ${-N.vs_usual}% below its usual. If it recovers, Blackwater pays more.`;
+      return `Your house pays more today. At usual prices Blackwater pays more, so check both before you sell.`;
+    }
+    const why = N.vs_usual > 25 ? `Blackwater is ${N.vs_usual}% above its usual` : "today's prices are unusual";
+    return `Blackwater pays more today, but ${why}. At usual prices your ${own.house} house is better.`;
+  };
+  const sc = (s, d, html, first) => `<section class="scene${first ? " first" : ""}" style="--s:${s}s;--d:${d}s">${html}</section>`;
+  document.getElementById("frame").innerHTML = `
+  <div class="mark"><img src="../brand/logo-mark.svg" alt="">SpawnFrame</div>
+  <div class="top">WoW Forever · <b>${S.market}</b> · ${S.when}</div>
+  ${sc(0, 5.4, `<div class="kick in" style="--t:0s">${lead.faction} players</div>
+    <div class="recipe in" style="--t:0s"><i style="font-size:50px;font-weight:700;color:var(--cyan)">${S.item}</i><br>${S.materials.join(" + ")}</div>
+    <h1 class="in" style="--t:.15s">Which house pays more?</h1>
+    <div class="pair in ${cls(lead)}" style="--t:.4s"><span class="h">Your house<small>${lead.faction} · ${lead.cut} cut</small></span><span class="v">${sign(lead.profit, lead.profit_txt)}</span></div>
+    <div class="pair in N" style="--t:.7s"><span class="h">Blackwater<small>neutral · ${N.cut} cut</small></span><span class="v">${sign(N.profit, N.profit_txt)}</span></div>
+    <p class="note in" style="--t:1.2s">Potential profit per craft, from today's listings</p>`, true)}
+  ${sc(5.1, 6.4, `<h2 class="in" style="--t:5.15s">Potential profit, today</h2>
+    ${side(A, "profit", "profit_txt", 5.4)}${side(Hd, "profit", "profit_txt", 5.9)}
+    <p class="note in" style="--t:6.4s;margin-top:4px">Lowest listing after the cut, minus materials: a listing, not a sale. Blackwater is neutral, open to both factions, and keeps 15% instead of 5%.</p>`)}
+  ${sc(11.2, 6.3, `<h2 class="in" style="--t:11.25s">Now vs usual price</h2>
+    <div class="bars">${[A, Hd, N].map((h, i) => bars(h, 11.5 + i * 0.35)).join("")}</div>
+    <div class="lab in" style="--t:13.4s;color:var(--ice)">${nm(spike)} at its usual price: <b>${sign(spike.at_usual, spike.at_usual_txt)}</b> a craft</div>`)}
+  ${sc(17.2, 5.6, `<h2 class="in" style="--t:17.25s">At usual prices</h2>
+    ${side(A, "at_usual", "at_usual_txt", 17.5)}${side(Hd, "at_usual", "at_usual_txt", 17.9)}
+    ${thin.length ? `<div class="chip in" style="--t:18.6s">${thin.map((h) => `${nm(h)}: only ${h.listings} listings`).join(" · ")}. Thin markets move fast.</div>` : ""}`)}
+  ${sc(22.5, 5.0, `<h2 class="in" style="--t:22.55s">Does it actually sell?</h2>
+    <div class="lab in" style="--t:22.8s;color:var(--ice);font-size:40px">Seen sold a day, at least</div>
+    ${[A, Hd, N].map((h, i) => `<div class="sold in ${cls(h)}" style="--t:${23 + i * 0.25}s"><span class="h">${nm(h)}</span><span class="v">${h.at_least_sold.toLocaleString("en-US")}</span></div>`).join("")}
+    <p class="note in" style="--t:23.8s">Counted when listings shrink between Blizzard's hourly snapshots, 7-day average. Real sales are likely higher.</p>`)}
+  ${sc(27.2, 7.1, `<h2 class="in" style="--t:27.25s">${S.item} today</h2>
+    <div class="act in A" style="--t:27.45s"><div class="who">Alliance</div><p>${advice(A)}</p></div>
+    <div class="act in H" style="--t:27.75s"><div class="who">Horde</div><p>${advice(Hd)}</p></div>
+    <div class="cta in" style="--t:29.6s"><img src="../brand/logo-mark.svg" alt=""><div><div style="font:700 56px Grotesk;color:var(--gcf);letter-spacing:-.02em">GoldCraftForever</div>
+    <div class="lab" style="color:var(--pewter);font-size:36px">Free addon: every house, in game</div></div></div>
+    <div class="url in" style="--t:29.9s">spawnframe.dev/yt</div>`)}`;
+})();
+</script></body></html>

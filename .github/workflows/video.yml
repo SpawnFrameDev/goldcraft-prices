@@ -1,0 +1,68 @@
+name: Daily video
+# Makes the 9 AM, 1 PM and 7 PM SpawnFrame Shorts (video/produce.py) about 80 minutes before each window, so Zack
+# can review them on spawnframe.dev/hq/videos. Publishes nothing: Zack posts every video himself.
+# Runs in this public repo so Actions time is free. The music isn't in the repo (Pixabay doesn't allow sharing the
+# track on its own): it's read from Cloudflare KV.
+on:
+  schedule:
+    - cron: "40 12 * * *"   # 9 AM slot  (7:40 AM EST / 8:40 AM EDT; GitHub schedules are UTC)
+    - cron: "40 16 * * *"   # 1 PM slot  (11:40 AM EST)
+    - cron: "40 22 * * *"   # 7 PM slot  (5:40 PM EST)
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "Slot"
+        type: choice
+        options: ["9am", "1pm", "7pm"]
+        default: "1pm"
+      dry_run:
+        description: "Check and render only; don't store"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: video
+  cancel-in-progress: false
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - name: Tools
+        run: |
+          pip install --quiet playwright==1.63.0
+          python -m playwright install --with-deps chromium > /dev/null
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null)
+      - name: Music
+        env:
+          CF_KV_TOKEN: ${{ secrets.CF_KV_TOKEN }}
+        run: |
+          curl -sf -H "Authorization: Bearer $CF_KV_TOKEN" -o "$RUNNER_TEMP/music.mp3" \
+            "https://api.cloudflare.com/client/v4/accounts/1822f2ccf61fba711a3c5916f8c4ef75/storage/kv/namespaces/7d748596b2fb44d88b59a046445c28fc/values/asset%3Amusic"
+          test "$(stat -c %s "$RUNNER_TEMP/music.mp3")" -gt 100000
+      - name: Make the video
+        env:
+          CF_KV_TOKEN: ${{ secrets.CF_KV_TOKEN }}
+          MUSIC: ${{ runner.temp }}/music.mp3
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
+          SLOT_INPUT: ${{ inputs.slot }}
+          DRY: ${{ inputs.dry_run }}
+        run: |
+          case "$EVENT_SCHEDULE" in
+            "40 12 * * *") SLOT=9am ;;
+            "40 16 * * *") SLOT=1pm ;;
+            "40 22 * * *") SLOT=7pm ;;
+            *) SLOT="${SLOT_INPUT:-1pm}" ;;
+          esac
+          python video/produce.py --slot "$SLOT" --out out $([ "$DRY" = "true" ] && echo --dry-run)
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: video
+          path: out/
+          retention-days: 3
+          if-no-files-found: ignore
