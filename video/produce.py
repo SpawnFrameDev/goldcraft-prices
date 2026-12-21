@@ -32,16 +32,18 @@ KV = f"https://api.cloudflare.com/client/v4/accounts/{C.ACCOUNT}/storage/kv/name
 READY_DAYS, FILE_TTL = 7, 7 * 86400
 FRESH_H = 2
 # the stories the three-houses layout can tell honestly today; traps and craft-vs-sell need their own text first
-TEMPLATE_READY = {"house_gap", "high_demand", "hidden_profit", "anomaly", "trap", "craft_vs_sell"}
+# house_gap was an own-house-vs-Blackwater story; with faction houses only (Dec 21) it isn't produced
+TEMPLATE_READY = {"high_demand", "hidden_profit", "anomaly", "trap", "craft_vs_sell"}
 # opening line for the original format when the story isn't "which house pays?"
 PLAIN_HOOK = {"trap": "This looks profitable today. Here's the catch.",
               "craft_vs_sell": "Stop crafting this. Sell the materials instead."}
 SLOT = {
     "9am": {"label": "9 AM", "prefer": ["high_demand", "hidden_profit"]},
-    "1pm": {"label": "1 PM", "prefer": ["house_gap", "hidden_profit", "high_demand"]},
-    "7pm": {"label": "7 PM", "prefer": ["anomaly", "trap", "craft_vs_sell", "house_gap"]},
+    "1pm": {"label": "1 PM", "prefer": ["hidden_profit", "high_demand", "trap"]},
+    "7pm": {"label": "7 PM", "prefer": ["anomaly", "trap", "craft_vs_sell"]},
 }
 TAGS = ["#WoWForever", "#WorldofWarcraft", "#wowgold"]
+REGIONS = {"US"}   # Zack, Dec 21: US realms only for now (largest audience)
 # Formats: "three-houses" (the original, kept as the control) and "mystery" (experimental, Dec 20). The mystery
 # format is only used once it's listed in FORMATS_ON, after Zack approves the sample. Slot preferences from the
 # COO: morning original, afternoon mystery, evening either (alternating by day so formats and times can be
@@ -61,7 +63,7 @@ def mystery_hook(cand, story):
     """The opening line: what's interesting, with the item's name held back. Only claims the data supports."""
     prof = cand["profession"]
     worth = lambda h: max(20, 0.1 * h["profit"] if h["profit"] > 0 else 20)
-    if any(h["vs_usual"] and h["vs_usual"] > 25 and h["profit"] - h["at_usual"] > worth(h) for h in story["houses"]):
+    if any(h["faction"] != "Neutral" and h["vs_usual"] and h["vs_usual"] > 25 and h["profit"] - h["at_usual"] > worth(h) for h in story["houses"]):
         return f"This {prof} recipe looks profitable today. But there's a catch."
     floor = cand.get("focus_floor") or max(x["sold_a_day_at_least"] for x in cand["houses"].values())
     if cand["category"] == "craft_vs_sell":
@@ -70,10 +72,10 @@ def mystery_hook(cand, story):
         return f"Can you guess which {prof} recipe sells at least {floor:,} a day?"
     if cand["category"] == "hidden_profit":
         # absolute profit, not a percentage (COO: don't dress up small profits with percentages)
-        best = max(min(h["profit"], h["at_usual"]) for h in story["houses"])   # Blackwater is open to everyone
+        best = max(min(h["profit"], h["at_usual"]) for h in story["houses"] if h["faction"] != "Neutral")
         return f"This {prof} recipe makes {S.money(best)} a craft, even at usual prices. Can you guess it?"
     if cand["category"] == "anomaly":
-        low = min(story["houses"], key=lambda h: h["vs_usual"] or 0)
+        low = min((h for h in story["houses"] if h["faction"] != "Neutral"), key=lambda h: h["vs_usual"] or 0)
         if (low["vs_usual"] or 0) < -25:
             return f"This {prof} item is {-low['vs_usual']}% below its usual price right now."
     return f"Same {prof} recipe. Very different profits, depending on where you sell."
@@ -194,6 +196,8 @@ def main():
 
     markets, listings, cands = {}, {}, []
     for slug, region, ruleset in C.MARKETS:
+        if region not in REGIONS:
+            continue
         try:
             markets[slug] = C.load_market(slug, None)
         except Exception as e:

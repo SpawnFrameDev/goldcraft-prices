@@ -1,14 +1,14 @@
 name: Daily video
-# Makes the 9 AM, 1 PM and 7 PM SpawnFrame Shorts (video/produce.py) about 80 minutes before each window, so Zack
+# Makes the 9 AM, 1 PM and 7 PM SpawnFrame Shorts (video/produce.py) about 2 hours 20 minutes before each window, so Zack
 # can review them on spawnframe.dev/hq/videos. Publishes nothing: Zack posts every video himself.
 # Runs in this public repo so Actions time is free. The music isn't in the repo (Pixabay doesn't allow sharing the
 # track on its own): it's read from Cloudflare KV into the runner's temp folder and never uploaded.
 # Drafts aren't uploaded as Actions artifacts either (those would be public here): they go only to KV, behind HQ's sign-in.
 on:
   schedule:
-    - cron: "40 12 * * *"   # 9 AM slot  (7:40 AM EST / 8:40 AM EDT; GitHub schedules are UTC)
-    - cron: "40 16 * * *"   # 1 PM slot  (11:40 AM EST)
-    - cron: "40 22 * * *"   # 7 PM slot  (5:40 PM EST)
+    - cron: "40 11 * * *"   # 9 AM slot  (6:40 AM EST / 7:40 AM EDT; GitHub schedules are UTC and can start ~1 h late)
+    - cron: "40 15 * * *"   # 1 PM slot  (10:40 AM EST)
+    - cron: "40 21 * * *"   # 7 PM slot  (4:40 PM EST)
   workflow_dispatch:
     inputs:
       slot:
@@ -67,9 +67,9 @@ jobs:
           SAMPLE: ${{ inputs.sample }}
         run: |
           case "$EVENT_SCHEDULE" in
-            "40 12 * * *") SLOT=9am ;;
-            "40 16 * * *") SLOT=1pm ;;
-            "40 22 * * *") SLOT=7pm ;;
+            "40 11 * * *") SLOT=9am ;;
+            "40 15 * * *") SLOT=1pm ;;
+            "40 21 * * *") SLOT=7pm ;;
             *) SLOT="${SLOT_INPUT:-1pm}" ;;
           esac
           python video/produce.py --slot "$SLOT" --out out $([ "$DRY" = "true" ] && echo --dry-run) \

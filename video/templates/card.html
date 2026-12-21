@@ -41,43 +41,34 @@
 (function () {
   const S = window.STORY, by = (k) => S.houses.find((h) => h.faction === k);
   const A = by("Alliance"), Hd = by("Horde"), N = by("Neutral");
-  const nm = (h) => (h.faction === "Neutral" ? "Blackwater" : h.house);
   const sign = (v, t) => `<span class="${v >= 0 ? "pos" : "neg"}">${t}</span>`;
-  const side = (own) => {
-    const win = N.profit > own.profit ? N : own;
-    const tick = (h) => (win === h && h.profit > 0 ? "win" : "");   // no tick when even the better house loses money
-    return `<div class="card ${own.faction[0]}"><div class="who">If you're ${own.faction}</div>
-      <div class="row ${tick(own)}"><span>${own.house}</span><b>${sign(own.profit, own.profit_txt)}</b></div>
-      <div class="row ${tick(N)}"><span>Blackwater</span><b>${sign(N.profit, N.profit_txt)}</b></div></div>`;
-  };
-  const spike = [A, Hd, N].filter((h) => h.vs_usual > 25).sort((x, y) => y.vs_usual - x.vs_usual)[0];
-  const thin = [A, Hd, N].filter((h) => h.listings != null && h.listings < 10);
+  // faction houses lead (Zack, Dec 21); Blackwater is a one-line footnote
+  const spike = [A, Hd].filter((h) => h.vs_usual > 25).sort((x, y) => y.vs_usual - x.vs_usual)[0];
+  const thin = [A, Hd].filter((h) => h.listings != null && h.listings < 10);
+  const side = (h) => `<div class="card ${h.faction[0]}"><div class="who">${h.faction} house</div>
+      <div class="row"><span>Today</span><b>${sign(h.profit, h.profit_txt)}</b></div>
+      <div class="row"><span>At usual price</span><b>${sign(h.at_usual, h.at_usual_txt)}</b></div></div>`;
   const warn = spike
-    ? `${nm(spike)}'s listed price is ${spike.vs_usual}% above its usual. At its usual price, potential profit is ${spike.at_usual_txt}.`
-    : thin.length ? `${thin.map((h) => `${nm(h)} has only ${h.listings} listings`).join("; ")}. Thin markets move fast.` : "";
-  const copper = (t) => { let c = 0; (String(t).match(/\d+[gsc]/g) || []).forEach((p) => { c += parseInt(p) * { g: 10000, s: 100, c: 1 }[p.slice(-1)]; }); return c; };
-  // the same wording rules as the videos
+    ? `The ${spike.faction} house's listed price is ${spike.vs_usual}% above its usual. At its usual price, potential profit is ${spike.at_usual_txt}.`
+    : thin.length ? `${thin.map((h) => `The ${h.faction} house has only ${h.listings} listings`).join("; ")}. Thin markets move fast.` : "";
   const advice = (own) => {
     if (own.at_usual < 0 && own.profit < 0) return `Don't craft it at these prices. Sell the materials instead.`;
     if (own.at_usual < 0) return `It pays today (${own.profit_txt}), but loses at usual prices. Only craft what you can sell now.`;
-    const w = Math.max(20, 0.1 * copper(own.materials)), nowN = N.profit - own.profit, usualN = N.at_usual - own.at_usual;
-    const nBetterNow = nowN > w, nBetterUsual = usualN > w, ownBetterUsual = usualN < -w;
-    if (nBetterNow && !ownBetterUsual) return "Sell at Blackwater." + (N.listings != null && N.listings < 10 ? " Post a few at a time." : "");
-    if (!nBetterNow && !nBetterUsual) return `Sell at your ${own.house} house.`;
-    if (!nBetterNow && nBetterUsual) return own.vs_usual > 25 ? "Your house pays more today, but it's above usual: craft a small batch." : "Your house today; Blackwater at usual prices. Check both.";
-    return "Blackwater pays more today, but it's above usual: craft a small batch.";
+    if (own.profit < 0) return `Loses money today, but pays ${own.at_usual_txt} at usual prices. Wait for the price to recover.`;
+    const thinOwn = own.listings != null && own.listings < 10 ? ` Only ${own.listings} listed, so post a few at a time.` : "";
+    if (own.vs_usual > 25) return `Worth crafting, but keep it to a small batch: today's price is ${own.vs_usual}% above usual.${thinOwn}`;
+    return `Worth crafting: ${own.profit_txt} a craft today, ${own.at_usual_txt} at usual prices.${thinOwn}`;
   };
   document.getElementById("frame").innerHTML = `
   <div class="mark"><img src="../brand/logo-mark.svg" alt="">SpawnFrame</div>
   <div class="top">WoW Forever · <b>${S.market}</b> · ${S.when}</div>
   <div class="item">${S.icon ? `<img src="${S.icon}" alt="">` : ""}<div><div class="kick">${S.profession} · ${S.category_label}</div><div class="name">${S.item}</div></div></div>
-  <div class="sub">${S.materials.join(" + ")}${S.cooldown ? " · one craft per cooldown" : ""} · potential profit per craft</div>
+  <div class="sub">${S.materials.join(" + ")}${S.cooldown ? " · one craft per cooldown" : ""} · potential profit per craft at each faction's own house</div>
   <div class="cards">${side(A)}${side(Hd)}</div>
   ${warn ? `<div class="warn"><b>Market warning</b>${warn}</div>` : ""}
-  <div class="usual">At usual prices: ${[A, Hd, N].map((h) => `${nm(h)} ${sign(h.at_usual, h.at_usual_txt)}`).join(" · ")}</div>
   <div class="do"><h3>What to do</h3><div class="act"><i>Alliance</i>${advice(A)}</div><div class="act"><i>Horde</i>${advice(Hd)}</div></div>
-  <div class="sold">Seen sold a day, at least: ${[A, Hd, N].map((h) => `${nm(h)} <b>${h.at_least_sold.toLocaleString("en-US")}</b>`).join(" · ")}</div>
-  <div class="foot"><div class="fine">Today's lowest listings after the house cut (5%, Blackwater 15%), minus materials. Listings, not completed sales. Prices change hourly.</div>
+  <div class="sold">Seen sold a day, at least: ${[A, Hd].map((h) => `${h.faction} house <b>${h.at_least_sold.toLocaleString("en-US")}</b>`).join(" · ")}</div>
+  <div class="foot"><div class="fine">Lowest listings after the 5% house cut, minus materials: listings, not completed sales. Prices change hourly. Blackwater (neutral, 15% cut): ${sign(N.profit, N.profit_txt)} today.</div>
     <div class="gcf"><div>GoldCraftForever</div><span>spawnframe.dev</span></div></div>`;
 })();
 </script></body></html>

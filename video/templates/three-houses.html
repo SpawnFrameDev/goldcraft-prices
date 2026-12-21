@@ -3,8 +3,8 @@
 <!-- "Which house should you sell at?" 1080x1920, 34 s, SpawnFrame navy/cyan/silver with a small SpawnFrame wordmark
      on every frame; the product (GoldCraftForever) keeps its gold name on the end card. Filled from window.STORY
      (story_three_houses.py); rendered frame by frame by render.py.
-     Factions: an Alliance player can sell at the Alliance house or Blackwater (neutral); a Horde player at the Horde
-     house or Blackwater. Every comparison is made from one faction's side; Alliance is never compared with Horde.
+     Faction houses lead (Zack, Dec 21): each faction sees its own house; Blackwater is a one-line footnote.
+     Alliance and Horde results appear side by side as information, never as a choice between them.
      Scenes cross-fade with no empty frames. The recipe and the main comparison are on screen by 1 s.
      Content stays between y 300 and 1450 and left of x 910: YouTube and Instagram cover the bottom and right edge. -->
 <style>
@@ -38,9 +38,9 @@ h2{font:700 80px/1.06 Grotesk,sans-serif;letter-spacing:-.02em;margin:0 0 34px}
 .note{font:500 36px/1.42 Jakarta;color:var(--pewter);margin-top:24px}
 .A{--c:var(--a)}.H{--c:var(--h)}.N{--c:var(--n)}
 .pair{display:flex;justify-content:space-between;align-items:baseline;padding:20px 0;border-bottom:2px solid var(--line)}
-.pair .h{font:700 50px Jakarta;border-left:12px solid var(--c);padding-left:22px}
-.pair .h small{display:block;font:500 30px Mono;color:var(--pewter);margin-top:4px}
-.pair .v{font:700 92px Grotesk;letter-spacing:-.02em}
+.pair .h{font:700 46px Jakarta;border-left:12px solid var(--c);padding-left:22px;white-space:nowrap}
+.pair .h small{display:block;font:500 26px Mono;color:var(--pewter);margin-top:4px;white-space:nowrap}
+.pair .v{font:700 76px Grotesk;letter-spacing:-.02em;white-space:nowrap}
 .card{background:var(--panel);border:2px solid var(--line);border-top:10px solid var(--c);border-radius:22px;padding:24px 34px;margin-bottom:26px}
 .card .who{font:700 44px Jakarta;margin-bottom:8px}
 .row{display:flex;justify-content:space-between;align-items:baseline;font:600 42px Jakarta;color:var(--silver);padding:5px 0}
@@ -68,76 +68,60 @@ h2{font:700 80px/1.06 Grotesk,sans-serif;letter-spacing:-.02em;margin:0 0 34px}
 </style></head><body><div class="frame" id="frame"></div>
 <script>
 // window.STORY is set by render.py before this runs
+// Zack, Dec 21: faction auction houses lead (Alliance and Horde, each for its own players); Blackwater is one small
+// footnote line per scene. Alliance and Horde results sit side by side as information, never as a choice.
 (function () {
   const S = window.STORY, by = (k) => S.houses.find((h) => h.faction === k);
   const A = by("Alliance"), Hd = by("Horde"), N = by("Neutral");
-  const nm = (h) => (h.faction === "Neutral" ? "Blackwater" : h.house);
   const cls = (h) => h.faction[0];
   const sign = (v, t) => `<span class="${v >= 0 ? "pos" : "neg"}">${t}</span>`;
-  const copper = (t) => { let c = 0; (t.match(/\d+[gsc]/g) || []).forEach((p) => { c += parseInt(p) * { g: 10000, s: 100, c: 1 }[p.slice(-1)]; }); return c; };
-  // the faction whose choice matters most today leads the hook
-  const lead = [A, Hd].sort((x, y) => Math.abs(N.profit - y.profit) - Math.abs(N.profit - x.profit))[0];
-  // the house the "usual price" line is about: a real spike (25%+) if there is one, else your own house
-  const hi = [A, Hd, N].reduce((a, b) => ((b.vs_usual || 0) > (a.vs_usual || 0) ? b : a));
+  const copper = (t) => { let c = 0; (String(t).match(/\d+[gsc]/g) || []).forEach((p) => { c += parseInt(p) * { g: 10000, s: 100, c: 1 }[p.slice(-1)]; }); return c; };
+  const hi = [A, Hd].reduce((a, b) => ((b.vs_usual || 0) > (a.vs_usual || 0) ? b : a));
   const spike = (hi.vs_usual || 0) > 25 ? hi : null;
-  const thin = [A, Hd, N].filter((h) => h.listings != null && h.listings < 10);
-  const side = (own, key, txt, t0) => {
-    const win = N[key] > own[key] ? N : own;   // no tick when even the better house loses money
-    if (win[key] <= 0) return `<div class="card in ${cls(own)}" style="--t:${t0}s"><div class="who">If you're ${own.faction}</div>
-      <div class="row"><span>${own.house} house</span><b>${sign(own[key], own[txt])}</b></div>
-      <div class="row"><span>Blackwater</span><b>${sign(N[key], N[txt])}</b></div></div>`;
-    return `<div class="card in ${cls(own)}" style="--t:${t0}s"><div class="who">If you're ${own.faction}</div>
-      <div class="row ${win === own ? "win" : ""}"><span>${own.house} house</span><b>${sign(own[key], own[txt])}</b></div>
-      <div class="row ${win === N ? "win" : ""}"><span>Blackwater</span><b>${sign(N[key], N[txt])}</b></div></div>`;
-  };
+  const thin = [A, Hd].filter((h) => h.listings != null && h.listings < 10);
+  const foot = (t, txt) => `<p class="note in" style="--t:${t}s;margin-top:6px">${txt}</p>`;
+  const bwNote = (key, txt) => `Blackwater (neutral, ${N.cut} cut): ${sign(N[key], N[txt])}`;
+  const pair = (h, key, txt, t0) => `<div class="pair in ${cls(h)}" style="--t:${t0}s"><span class="h">${h.faction} house<small>${h.faction} players · ${h.cut} cut</small></span><span class="v">${sign(h[key], h[txt])}</span></div>`;
   // one scale for every bar: the highest current or usual price on screen
-  const top = Math.max(...[A, Hd, N].flatMap((h) => [copper(h.listed), copper(h.usual)]));
+  const top = Math.max(...[A, Hd].flatMap((h) => [copper(h.listed), copper(h.usual)]));
   const W = 520, bw = (t) => Math.round((W * copper(t)) / top);
-  const bars = (h, t0) => `<div class="${cls(h)} in" style="--t:${t0}s"><div class="bh">${nm(h)}${h.vs_usual ? ` <span style="font-size:34px;color:var(--silver)">${h.vs_usual > 0 ? "+" : ""}${h.vs_usual}%</span>` : ""}</div>
+  const bars = (h, t0) => `<div class="${cls(h)} in" style="--t:${t0}s"><div class="bh">${h.faction} house${h.vs_usual ? ` <span style="font-size:34px;color:var(--silver)">${h.vs_usual > 0 ? "+" : ""}${h.vs_usual}%</span>` : ""}</div>
     <div class="bar"><span>Now</span><i style="width:${bw(h.listed)}px;--t:${t0 + 0.1}s"></i><b>${h.listed}</b></div>
     <div class="bar"><span>Usual</span><i class="u" style="width:${bw(h.usual)}px;--t:${t0 + 0.2}s"></i><b>${h.usual}</b></div></div>`;
-  // what to do, for each faction, from today's and usual prices
-  // differences smaller than this aren't worth switching houses for (20c, or a tenth of the materials)
-  const worth = (own) => Math.max(20, 0.1 * copper(own.materials));
+  // what to do at your own faction's house
   const advice = (own) => {
     if (own.at_usual < 0 && own.profit < 0) return `Don't craft it at these prices. Sell the materials instead.`;
     if (own.at_usual < 0) return `It pays today (${own.profit_txt}), but loses at usual prices. Only craft what you can sell now.`;
-    const nowN = N.profit - own.profit, usualN = N.at_usual - own.at_usual, w = worth(own);
-    const thinN = N.listings != null && N.listings < 10 ? ` Only ${N.listings} listed there, so post a few at a time.` : "";
-    const nBetterNow = nowN > w, nBetterUsual = usualN > w, ownBetterUsual = usualN < -w;
-    if (nBetterNow && !ownBetterUsual) return `Sell at Blackwater.${thinN}`;
-    if (!nBetterNow && !nBetterUsual) return `Sell at your ${own.house} house.`;
-    if (!nBetterNow && nBetterUsual) {
-      if (own.vs_usual > 25) return `Your house pays more today, but its price is ${own.vs_usual}% above usual. If it falls back, Blackwater pays more.`;
-      if (N.vs_usual < -25) return `Your house pays more today, but Blackwater is ${-N.vs_usual}% below its usual. If it recovers, Blackwater pays more.`;
-      return `Your house pays more today. At usual prices Blackwater pays more, so check both before you sell.`;
-    }
-    const why = N.vs_usual > 25 ? `Blackwater is ${N.vs_usual}% above its usual` : "today's prices are unusual";
-    return `Blackwater pays more today, but ${why}. At usual prices your ${own.house} house is better.`;
+    if (own.profit < 0) return `Loses money today, but pays ${own.at_usual_txt} at usual prices. Wait for the price to recover.`;
+    const thinOwn = own.listings != null && own.listings < 10 ? ` Only ${own.listings} listed, so post a few at a time.` : "";
+    if (own.vs_usual > 25) return `Worth crafting, but keep it to a small batch: today's price is ${own.vs_usual}% above usual.${thinOwn}`;
+    return `Worth crafting: ${own.profit_txt} a craft today, ${own.at_usual_txt} at usual prices.${thinOwn}`;
   };
   const sc = (s, d, html, first) => `<section class="scene${first ? " first" : ""}" style="--s:${s}s;--d:${d}s">${html}</section>`;
   document.getElementById("frame").innerHTML = `
   <div class="mark"><img src="../brand/logo-mark.svg" alt="">SpawnFrame</div>
   <div class="top">WoW Forever · <b>${S.market}</b> · ${S.when}</div>
-  ${sc(0, 5.4, `<div class="kick in" style="--t:0s">${lead.faction} players</div>
-    <div class="recipe in" style="--t:0s"><i style="font-size:50px;font-weight:700;color:var(--cyan)">${S.item}</i><br>${S.materials.join(" + ")}</div>
-    <h1 class="in" style="--t:.15s">${S.hook || "Which house pays more?"}</h1>
-    <div class="pair in ${cls(lead)}" style="--t:.4s"><span class="h">Your house<small>${lead.faction} · ${lead.cut} cut</small></span><span class="v">${sign(lead.profit, lead.profit_txt)}</span></div>
-    <div class="pair in N" style="--t:.7s"><span class="h">Blackwater<small>neutral · ${N.cut} cut</small></span><span class="v">${sign(N.profit, N.profit_txt)}</span></div>
+  ${sc(0, 5.4, `<div class="recipe in" style="--t:0s"><i style="font-size:50px;font-weight:700;color:var(--cyan)">${S.item}</i><br>${S.materials.join(" + ")}</div>
+    <h1 class="in" style="--t:.15s">${S.hook || "Worth crafting today?"}</h1>
+    ${pair(A, "profit", "profit_txt", .4)}${pair(Hd, "profit", "profit_txt", .7)}
     <p class="note in" style="--t:1.2s">Potential profit per craft, from today's listings</p>`, true)}
-  ${sc(5.1, 6.4, `<h2 class="in" style="--t:5.15s">Potential profit, today</h2>
-    ${side(A, "profit", "profit_txt", 5.4)}${side(Hd, "profit", "profit_txt", 5.9)}
-    <p class="note in" style="--t:6.4s;margin-top:4px">Lowest listing after the cut, minus materials: a listing, not a sale. Blackwater is neutral, open to both factions, and keeps 15% instead of 5%.</p>`)}
+  ${sc(5.1, 6.4, `<h2 class="in" style="--t:5.15s">How it adds up</h2>
+    ${[A, Hd].map((h, i) => `<div class="card in ${cls(h)}" style="--t:${5.4 + i * 0.35}s"><div class="who">${h.faction} house</div>
+      <div class="row"><span>Sells for, after the 5% cut</span><b style="font-size:52px">${h.sells_for}</b></div>
+      <div class="row"><span>Materials</span><b style="font-size:52px">−${h.materials}</b></div>
+      <div class="row"><span>Potential profit</span><b style="font-size:52px">${sign(h.profit, h.profit_txt)}</b></div></div>`).join("")}
+    ${foot(6.4, "Today's lowest listing, not a completed sale. Materials at the cheaper of the auction house or a vendor. " + bwNote("profit", "profit_txt") + ".")}`)}
   ${sc(11.2, 6.3, `<h2 class="in" style="--t:11.25s">Now vs usual price</h2>
-    <div class="bars">${[A, Hd, N].map((h, i) => bars(h, 11.5 + i * 0.35)).join("")}</div>
-    <div class="lab in" style="--t:13.4s;color:var(--ice)">${spike ? `${nm(spike)}'s price is ${spike.vs_usual}% above usual. At its usual price: <b>${sign(spike.at_usual, spike.at_usual_txt)}</b> a craft` : `Your ${lead.house} house at its usual price: <b>${sign(lead.at_usual, lead.at_usual_txt)}</b> a craft`}</div>`)}
+    <div class="bars">${[A, Hd].map((h, i) => bars(h, 11.5 + i * 0.35)).join("")}</div>
+    <div class="lab in" style="--t:13.0s;color:var(--ice)">${spike ? `The ${spike.faction} house is ${spike.vs_usual}% above usual. At its usual price: <b>${sign(spike.at_usual, spike.at_usual_txt)}</b> a craft` : `Prices are close to usual at both faction houses.`}</div>`)}
   ${sc(17.2, 5.6, `<h2 class="in" style="--t:17.25s">At usual prices</h2>
-    ${side(A, "at_usual", "at_usual_txt", 17.5)}${side(Hd, "at_usual", "at_usual_txt", 17.9)}
-    ${thin.length ? `<div class="chip in" style="--t:18.6s">${thin.map((h) => `${nm(h)}: only ${h.listings} listings`).join(" · ")}. Thin markets move fast.</div>` : ""}`)}
+    ${pair(A, "at_usual", "at_usual_txt", 17.5)}${pair(Hd, "at_usual", "at_usual_txt", 17.8)}
+    ${thin.length ? `<div class="chip in" style="--t:18.4s">${thin.map((h) => `${h.faction} house: only ${h.listings} listings`).join(" · ")}. Thin markets move fast.</div>` : ""}
+    ${foot(18.8, bwNote("at_usual", "at_usual_txt") + ".")}`)}
   ${sc(22.5, 5.0, `<h2 class="in" style="--t:22.55s">Does it actually sell?</h2>
     <div class="lab in" style="--t:22.8s;color:var(--ice);font-size:40px">Seen sold a day, at least</div>
-    ${[A, Hd, N].map((h, i) => `<div class="sold in ${cls(h)}" style="--t:${23 + i * 0.25}s"><span class="h">${nm(h)}</span><span class="v">${h.at_least_sold.toLocaleString("en-US")}</span></div>`).join("")}
-    <p class="note in" style="--t:23.8s">Counted when listings shrink between Blizzard's hourly snapshots, 7-day average. Real sales are likely higher.</p>`)}
+    ${[A, Hd].map((h, i) => `<div class="sold in ${cls(h)}" style="--t:${23 + i * 0.25}s"><span class="h">${h.faction} house</span><span class="v">${h.at_least_sold.toLocaleString("en-US")}</span></div>`).join("")}
+    ${foot(23.7, "Counted when listings shrink between Blizzard's hourly snapshots, 7-day average. Real sales are likely higher.")}`)}
   ${sc(27.2, 7.1, `<h2 class="in" style="--t:27.25s">${S.item} today</h2>
     <div class="act in A" style="--t:27.45s"><div class="who">Alliance</div><p>${advice(A)}</p></div>
     <div class="act in H" style="--t:27.75s"><div class="who">Horde</div><p>${advice(Hd)}</p></div>
