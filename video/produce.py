@@ -143,6 +143,24 @@ def verify(story, cand, now_ts):
     return errs
 
 
+YT_TITLE_MAX = 100          # YouTube's title limit (characters)
+YT_DESC_MAX = 5000
+IG_CAPTION_MAX = 2200
+
+
+def fit(text, limit):
+    """Shorten at a word boundary, never mid-word, if a text is over a platform's limit."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1].rsplit(" ", 1)[0].rstrip(" ,:;-·(")
+    return cut + "…"
+
+
+def prof_link(platform, prof):
+    """Tracked short link to the featured profession's market page (spawnframe.dev/yt/cooking, /ig/first-aid)."""
+    return f"spawnframe.dev/{platform}/{prof.lower().replace(' ', '-')}"
+
+
 def metadata(cand, story, ref):
     """ref (e.g. SF-20261221-9am) goes at the end of the YouTube description and the Instagram caption, so the
     analytics job can match each platform post back to its content ID without guessing."""
@@ -156,19 +174,23 @@ def metadata(cand, story, ref):
         "trap": f"{item} looks profitable today. Here's the catch (WoW Forever {market})",
         "craft_vs_sell": f"Stop crafting {item}: sell the materials instead (WoW Forever {market})",
     }
-    title = titles.get(cand["category"], f"Where to sell {item} today (WoW Forever {market})")[:100]
+    title = titles.get(cand["category"], f"Where to sell {item} today (WoW Forever {market})")
     if story["format"] == "mystery":   # don't give the answer away in the title
-        title = f"{story['hook']} (WoW Forever {market})"[:100]
+        title = f"{story['hook']} (WoW Forever {market})"
+    if len(title) > YT_TITLE_MAX:      # drop the market tag first, then shorten at a word boundary
+        title = title.rsplit(" (WoW Forever", 1)[0]
+    title = fit(title, YT_TITLE_MAX)
     tags = TAGS + [f"#{prof.replace(' ', '')}"]
     desc = (f"{cand['why']}. {item} on {market}, from Blizzard's own WoW Forever auction house data "
-            f"(snapshot {when}). Blackwater is the neutral house: both factions can use it, and it keeps 15% instead of 5%. "
+            f"(snapshot {when}). Profit is for each faction's own auction house, after the 5% house cut and materials. "
             f"Prices change hourly, so check before you sell.\n\n"
-            f"Free addon GoldCraftForever shows every house in game: spawnframe.dev/yt (link on the channel page).\n\n"
+            f"Today's {prof} prices at every house: {prof_link('yt', prof)} (link on the channel page). "
+            f"Free addon GoldCraftForever shows them in game.\n\n"
             + " ".join(tags) + f"\n\nRef: {ref}")
     caption = (f"{cand['headline']} {item} · {market} · WoW Forever, snapshot {when}. "
                f"Prices change hourly. Free addon GoldCraftForever: link in bio.\n\n" + " ".join(tags) + f"\n\nRef: {ref}")
-    return {"youtube": {"title": title, "description": desc, "link": "https://spawnframe.dev/yt"},
-            "instagram": {"caption": caption, "link": "https://spawnframe.dev/ig (bio)"},
+    return {"youtube": {"title": title, "description": fit(desc, YT_DESC_MAX), "link": "https://" + prof_link("yt", prof)},
+            "instagram": {"caption": fit(caption, IG_CAPTION_MAX), "link": "https://spawnframe.dev/ig (bio)"},
             "hashtags": tags}
 
 
