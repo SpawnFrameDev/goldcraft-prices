@@ -16,9 +16,15 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent
 MUSIC = Path(os.environ.get("MUSIC", ROOT / "music" / "armonicamente-game-setting-fantasy-142092.mp3"))
-LENGTH, FPS = 34.0, 30
-MUSIC_LEN = 45.035  # the track is played from MUSIC_LEN - LENGTH so the video ends on its real ending
-STILLS = [1.0, 3.0, 9.5, 15.5, 20.5, 26.0, 33.0]
+FPS = 30
+MUSIC_LEN = 45.035  # the track is played from MUSIC_LEN - length so the video ends on its real ending
+LENGTHS = {"three-houses": 34.0, "mystery": 26.0}
+STILLS = {"three-houses": [1.0, 3.0, 9.5, 15.5, 20.5, 26.0, 33.0], "mystery": [0.5, 2.5, 6.0, 8.8, 10.5, 16.0, 23.5]}
+LENGTH = LENGTHS["three-houses"]   # kept for callers that record the default length
+
+
+def length(story):
+    return LENGTHS[story["format"]]
 # YouTube Shorts and Instagram Reels cover the bottom and the right edge with their buttons and captions
 SAFE = {"left": 60, "right": 910, "top": 100, "content_top": 280, "bottom": 1450}
 
@@ -66,7 +72,7 @@ def check(story):
             pg.goto(html.as_uri())
             pg.evaluate("document.fonts.ready")
             t = 0.0
-            while t < LENGTH:
+            while t < length(story):
                 pg.evaluate(SEEK, t * 1000)
                 for box in pg.evaluate(MEASURE):
                     top = SAFE["top"] if box["header"] else SAFE["content_top"]
@@ -97,20 +103,20 @@ def render(story, out, stills=False):
             pg.goto(html.as_uri())
             pg.evaluate("document.fonts.ready")
             if stills:
-                for i, t in enumerate(STILLS):
+                for i, t in enumerate(STILLS[story["format"]]):
                     pg.evaluate(SEEK, t * 1000)
                     pg.screenshot(path=str(out.with_name(f"{out.stem}-{i + 1}.png")))
                 return
-            for f in range(int(LENGTH * FPS)):
+            for f in range(int(length(story) * FPS)):
                 pg.evaluate(SEEK, f * 1000 / FPS)
                 pg.screenshot(path=str(tmp / f"f{f:05d}.jpg"), type="jpeg", quality=92)
             b.close()
         if not MUSIC.exists():
             raise SystemExit(f"music file not found: {MUSIC}")
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", str(tmp / "f%05d.jpg"),
-                        "-ss", f"{MUSIC_LEN - LENGTH:.3f}", "-i", str(MUSIC), "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+                        "-ss", f"{MUSIC_LEN - length(story):.3f}", "-i", str(MUSIC), "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
                         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-af", "afade=t=in:d=0.4",
-                        "-t", str(LENGTH), "-movflags", "+faststart", str(out)], check=True)
+                        "-t", str(length(story)), "-movflags", "+faststart", str(out)], check=True)
         print("wrote", out)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
