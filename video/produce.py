@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT))
 import candidates as C          # noqa: E402
 import story_three_houses as S  # noqa: E402
 import render as R              # noqa: E402
+import media                    # noqa: E402
 
 ET = ZoneInfo("America/New_York")
 KV = f"https://api.cloudflare.com/client/v4/accounts/{C.ACCOUNT}/storage/kv/namespaces/{C.NS}/values/"
@@ -38,6 +39,39 @@ SLOT = {
     "7pm": {"label": "7 PM", "prefer": ["anomaly", "house_gap"]},
 }
 TAGS = ["#WoWForever", "#WorldofWarcraft", "#wowgold"]
+# Formats: "three-houses" (the original, kept as the control) and "mystery" (experimental, Dec 20). The mystery
+# format is only used once it's listed in FORMATS_ON, after Zack approves the sample. Slot preferences from the
+# COO: morning original, afternoon mystery, evening either (alternating by day so formats and times can be
+# compared separately).
+FORMATS_ON = {"three-houses", "mystery"}   # mystery approved by Zack, Dec 20
+SLOT_FORMAT = {"9am": "three-houses", "1pm": "mystery", "7pm": "alternate"}
+
+
+def choose_format(slot, today, forced=None):
+    f = forced or SLOT_FORMAT[slot]
+    if f == "alternate":
+        f = "mystery" if today.toordinal() % 2 else "three-houses"
+    return f if (forced or f in FORMATS_ON) else "three-houses"
+
+
+def mystery_hook(cand, story):
+    """The opening line: what's interesting, with the item's name held back. Only claims the data supports."""
+    prof = cand["profession"]
+    worth = lambda h: max(20, 0.1 * h["profit"] if h["profit"] > 0 else 20)
+    if any(h["vs_usual"] and h["vs_usual"] > 25 and h["profit"] - h["at_usual"] > worth(h) for h in story["houses"]):
+        return f"This {prof} recipe looks profitable today. But there's a catch."
+    floor = max(x["sold_a_day_at_least"] for x in cand["houses"].values())
+    if cand["category"] == "high_demand":
+        return f"Can you guess which {prof} recipe sells at least {floor:,} a day?"
+    if cand["category"] == "hidden_profit":
+        # absolute profit, not a percentage (COO: don't dress up small profits with percentages)
+        best = max(min(h["profit"], h["at_usual"]) for h in story["houses"])   # Blackwater is open to everyone
+        return f"This {prof} recipe makes {S.money(best)} a craft, even at usual prices. Can you guess it?"
+    if cand["category"] == "anomaly":
+        low = min(story["houses"], key=lambda h: h["vs_usual"] or 0)
+        if (low["vs_usual"] or 0) < -25:
+            return f"This {prof} item is {-low['vs_usual']}% below its usual price right now."
+    return f"Same {prof} recipe. Very different profits, depending on where you sell."
 
 
 def kv_get(key, binary=False):
@@ -114,6 +148,8 @@ def metadata(cand, story, ref):
         "anomaly": f"{item}: today's price vs usual, house by house (WoW Forever {market})",
     }
     title = titles.get(cand["category"], f"Where to sell {item} today (WoW Forever {market})")[:100]
+    if story["format"] == "mystery":   # don't give the answer away in the title
+        title = f"{story['hook']} (WoW Forever {market})"[:100]
     tags = TAGS + [f"#{prof.replace(' ', '')}"]
     desc = (f"{cand['why']}. {item} on {market}, from Blizzard's own WoW Forever auction house data "
             f"(snapshot {when}). Blackwater is the neutral house: both factions can use it, and it keeps 15% instead of 5%. "
@@ -139,6 +175,8 @@ def main():
     ap.add_argument("--slot", choices=SLOT, required=True)
     ap.add_argument("--dry-run", action="store_true", help="pick, check and render, but store nothing in KV")
     ap.add_argument("--out", default="out")
+    ap.add_argument("--format", choices=["three-houses", "mystery"], help="force a format (samples and tests)")
+    ap.add_argument("--sample", action="store_true", help="store the checked story in KV as video:sample for review; no video")
     a = ap.parse_args()
     now = dt.datetime.now(ET)
     now_ts = int(now.timestamp())
@@ -178,6 +216,18 @@ def main():
         if errs:
             summary.append(f"- Skipped {cand['item']} ({cand['market']}): " + "; ".join(errs[:3]))
             continue
+        fmt = choose_format(a.slot, today, a.format)
+        if fmt == "mystery":
+            icon = media.icon(cand["item_id"])
+            if icon:
+                story.update(format="mystery", hook=mystery_hook(cand, story), profession=cand["profession"], icon=icon,
+                             cooldown=cand.get("cooldown", False))
+                probs = R.check(story)
+                if probs:
+                    summary.append(f"- Mystery layout problem for {cand['item']}: " + "; ".join(probs[:2]) + " (used the original format)")
+                    story = {k: v for k, v in story.items() if k not in ("hook", "profession", "icon", "cooldown")} | {"format": "three-houses"}
+            else:
+                summary.append(f"- No Blizzard icon for {cand['item']}: used the original format")
         made = (cand, story)
         break
     pool = {"stories": len(cands), "qualified": len(ok), "distinct": len(order)}
@@ -190,19 +240,38 @@ def main():
         report(summary)
         return
     cand, story = made
+    if a.sample:
+        kv_put("video:sample", {"cand": cand, "story": story}, ttl=2 * 86400)
+        summary.append(f"Sample story stored ({story['format']}): {cand['item']} · {cand['market']}")
+        report(summary)
+        return
     vid = f"{today:%Y%m%d}-{a.slot}-{cand['item_id']}"
     fname = f"SpawnFrame Short {today:%Y-%m-%d} {a.slot} {cand['item']}.mp4"
     mp4 = out / fname
     R.render(story, mp4)
+    # the Instagram market card and the cover image, from the same checked story (COO, Dec 20)
+    card = cover = None
+    try:
+        icon = story.get("icon") or media.icon(cand["item_id"])
+        R.images(story | {"icon": icon, "profession": cand["profession"], "category_label": cand["category_label"],
+                          "cooldown": cand.get("cooldown", False)},
+                 out / f"{vid}-card.png", out / f"{vid}-cover.jpg")
+        card, cover = out / f"{vid}-card.png", out / f"{vid}-cover.jpg"
+    except Exception as e:
+        summary.append(f"- No market card this time: {e}")
     ref = f"SF-{today:%Y%m%d}-{a.slot}"
     meta = metadata(cand, story, ref)
     entry = {
         "id": vid, "ref": ref, "status": "ready", "expires": now_ts + FILE_TTL, "pool": pool, "slot": a.slot, "made": now_ts, "file": fname, "bytes": mp4.stat().st_size,
         "item": cand["item"], "profession": cand["profession"], "market": cand["market"], "market_slug": cand["market_slug"],
-        "category": cand["category"], "category_label": cand["category_label"], "score": cand["score"],
+        "category": cand["category"], "category_label": cand["category_label"], "score": cand["score"], "format": story["format"],
         "parts": cand["parts"], "headline": cand["headline"], "why": cand["why"], "risks": cand["risks"],
         "materials": cand["materials"], "material_cost": cand["material_cost"], "houses": cand["houses"],
         "best_house": cand["best_house"], "snapshot": story["snapshot"], "when": story["when"],
+        "images": bool(card),
+        "card_caption": (f"{cand['item']} · {cand['market']} · WoW Forever market card, snapshot {story['when']}. "
+                         f"{cand['why']}. Listings after fees, not completed sales. Free addon GoldCraftForever: link in bio.\n\n"
+                         + " ".join(TAGS + [f"#{cand['profession'].replace(' ', '')}"]) + f"\n\nRef: {ref}-card"),
         "checks": {"figures": "match", "layout": "inside the safe area", "data_age_min": round((now_ts - story["snapshot"]) / 60)},
         **meta,
     }
@@ -212,12 +281,15 @@ def main():
                 f"- Title: {meta['youtube']['title']}"]
     if not a.dry_run:
         kv_put(f"video:file:{vid}", mp4.read_bytes(), ttl=FILE_TTL, content_type="video/mp4")
+        if card:
+            kv_put(f"video:card:{vid}", card.read_bytes(), ttl=FILE_TTL, content_type="image/png")
+            kv_put(f"video:cover:{vid}", cover.read_bytes(), ttl=FILE_TTL, content_type="image/jpeg")
         ready = [r for r in (kv_get("video:ready") or []) if now_ts - r["made"] < READY_DAYS * 86400 and r["id"] != vid]
         kv_put("video:ready", [entry] + ready)
         history.append({"id": vid, "ref": ref, "status": "ready", "pool": pool, "date": today.isoformat(), "slot": a.slot, "made": now_ts, "item": cand["item"],
                         "item_id": cand["item_id"], "profession": cand["profession"], "market": cand["market"],
                         "category": cand["category"], "score": cand["score"], "template": story["format"],
-                        "duration_s": R.LENGTH, "snapshot": story["snapshot"],
+                        "duration_s": R.length(story), "snapshot": story["snapshot"],
                         # filled in by the analytics job when it finds the post (by its Ref line); None = not seen yet
                         "youtube_id": None, "youtube_published": None, "instagram_id": None, "instagram_published": None})
         kv_put("video:history", history)

@@ -248,10 +248,11 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
     roi = safe / cost
 
     demand = 25 * clamp(math.log10(1 + focus["floor"]) / math.log10(2001))
-    per_day = min(THRESH["batch"], focus["floor"] / 5) * max(safe, 0)
+    # a cooldown recipe can be made once per cooldown, so it never gets a 20-craft batch
+    per_day = (1 if cd else min(THRESH["batch"], focus["floor"] / 5)) * max(safe, 0)
     if cat in ("trap", "craft_vs_sell"):
         loss = -max(x["at_usual"] for x in H.values()) if cat == "craft_vs_sell" else focus["profit"] - focus["at_usual"]
-        avoided = min(THRESH["batch"], focus["floor"] / 5) * loss   # what a batch would lose (or give back)
+        avoided = (1 if cd else min(THRESH["batch"], focus["floor"] / 5)) * loss   # what a batch would lose (or give back)
         if avoided < THRESH["batch_min"]:
             return None
         value = 8 * clamp(loss / max(cost, 1)) + 17 * clamp(math.log10(avoided / 1000) / math.log10(200))
@@ -282,7 +283,7 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
         risks.append(f"only {days} days of history")
     if cd:
         risks.append("recipe has a cooldown")
-    batch = int(min(THRESH["batch"], focus["floor"] / 5))
+    batch = 1 if cd else int(min(THRESH["batch"], focus["floor"] / 5))
     hooks = {
         "high_demand": f"This {prof} recipe sells at least {int(focus['floor'])} a day.",
         "hidden_profit": f"A {money(cost)} {prof} recipe returning {round(100 * roi)}%.",
@@ -296,7 +297,7 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
                                   "confidence": round(confidence), "novelty": novelty, "access": access},
         "category": cat, "category_label": CATEGORY[cat], "theme_match": cat == theme,
         "profession": prof, "recipe": rname, "item": iname, "headline": hooks[cat], "why": why,
-        "template_ready": True,   # the three-houses template shows any of these; new layouts come after the 30-day test
+        "template_ready": True, "cooldown": bool(cd),   # the three-houses template shows any of these; new layouts come after the 30-day test
         "material_cost": money(cost),
         "houses": {("Blackwater" if h == "Neutral" else h): {
             "now": money(x["now"]), "usual": money(x["usual"]), "vs_usual": round(100 * x["vs_usual"]),
