@@ -45,8 +45,8 @@ THRESH = {
     "gap_abs_min": 20,       # ... at least 20c (no universal gold threshold: price levels differ by profession)
     "thin": 10,              # fewer listings than this gets the thin-market warning
     "cooldown_days": 14,     # no item twice in 14 days
-    "publish": 80,           # minimum score to be suggested (COO started at 65; on Dec 20's data 65 let through 23% of
-                             # 2,900 stories, 80 lets through about 5%)
+    "publish": 72,           # minimum score (COO started at 65; 80 on all eight markets with Blackwater stories, Dec 20;
+                             # 72 for US faction-house stories only, Dec 21, chosen by Zack: about the top tenth)
     "batch_min": 1000,       # an opportunity has to be worth at least 10s over an example batch to be worth a video
     "batch": 20,             # illustrative batch size; never more than a fifth of what sells a day
 }
@@ -211,8 +211,8 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
             win = "Blackwater" if b > a else f"the {f} house"
             stories.append(("house_gap", clamp(rel / 4) * 0.5 + clamp(diff / max(cost, 1) / 2) * 0.5,
                             f"{f} players: {win} pays {money(diff)} more per craft at usual prices", f))
-    # anomaly: price well away from its usual
-    for h, x in H.items():
+    # anomaly: price well away from its usual, at a faction house (Zack, Dec 21: faction houses only)
+    for h, x in ((k, v) for k, v in H.items() if k != "Neutral"):
         if abs(x["vs_usual"]) >= THRESH["anomaly"]:
             hn = "Blackwater" if h == "Neutral" else f"the {h} house"
             stories.append(("anomaly", clamp(abs(x["vs_usual"]) / 1.0),
@@ -227,15 +227,16 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
             if x["cost"] < 10000:
                 stories.append(("hidden_profit", clamp(roi / 1.5) * 0.6 + clamp(1 - x["cost"] / 10000) * 0.4,
                                 f"Costs {money(x['cost'])} to make and returns {round(100 * roi)}% (the lower of today and usual)", f))
-    # traps: looks profitable today, isn't at usual prices
-    for h, x in H.items():
+    # traps: looks profitable today, isn't at usual prices (faction houses)
+    for h, x in ((k, v) for k, v in H.items() if k != "Neutral"):
         if x["profit"] > 0 and x["at_usual"] < 0 and (x["floor"] >= THRESH["sales"] or x["vs_usual"] > THRESH["anomaly"]):
             hn = "Blackwater" if h == "Neutral" else f"the {h} house"
             stories.append(("trap", clamp((x["profit"] - x["at_usual"]) / max(cost, 1)),
                             f"Looks like {signed(x['profit'])} today at {hn}, but {signed(x['at_usual'])} at usual prices", h))
     # craft vs sell: loses at every house at usual prices, but the materials sell
-    if all(x["at_usual"] < 0 for x in H.values()) and max(x["floor"] for x in H.values()) >= THRESH["sales"]:
-        stories.append(("craft_vs_sell", clamp(-max(x["at_usual"] for x in H.values()) / max(cost, 1)),
+    F = [H["Alliance"], H["Horde"]]
+    if all(x["at_usual"] < 0 for x in F) and max(x["floor"] for x in F) >= THRESH["sales"]:
+        stories.append(("craft_vs_sell", clamp(-max(x["at_usual"] for x in F) / max(cost, 1)),
                         f"Crafting loses money at every house at usual prices: sell the materials instead", None))
     if not stories:
         return None
