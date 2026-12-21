@@ -8,8 +8,6 @@ on:
     - cron: "40 12 * * *"   # 9 AM slot  (7:40 AM EST / 8:40 AM EDT; GitHub schedules are UTC)
     - cron: "40 16 * * *"   # 1 PM slot  (11:40 AM EST)
     - cron: "40 22 * * *"   # 7 PM slot  (5:40 PM EST)
-  push:
-    branches: [video-production]   # TEMP: test runs before merge
   workflow_dispatch:
     inputs:
       slot:
@@ -52,7 +50,7 @@ jobs:
           MUSIC: ${{ runner.temp }}/music.mp3
           EVENT_SCHEDULE: ${{ github.event.schedule }}
           SLOT_INPUT: ${{ inputs.slot }}
-          DRY: ${{ inputs.dry_run || github.event_name == 'push' }}
+          DRY: ${{ inputs.dry_run }}
         run: |
           case "$EVENT_SCHEDULE" in
             "40 12 * * *") SLOT=9am ;;
