@@ -52,7 +52,7 @@ jobs:
           MUSIC: ${{ runner.temp }}/music.mp3
           EVENT_SCHEDULE: ${{ github.event.schedule }}
           SLOT_INPUT: ${{ inputs.slot }}
-          DRY: ${{ inputs.dry_run }}
+          DRY: ${{ inputs.dry_run || github.event_name == 'push' }}
         run: |
           case "$EVENT_SCHEDULE" in
             "40 12 * * *") SLOT=9am ;;

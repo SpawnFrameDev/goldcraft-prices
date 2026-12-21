@@ -92,13 +92,21 @@ h2{font:700 80px/1.06 Grotesk,sans-serif;letter-spacing:-.02em;margin:0 0 34px}
     <div class="bar"><span>Now</span><i style="width:${bw(h.listed)}px;--t:${t0 + 0.1}s"></i><b>${h.listed}</b></div>
     <div class="bar"><span>Usual</span><i class="u" style="width:${bw(h.usual)}px;--t:${t0 + 0.2}s"></i><b>${h.usual}</b></div></div>`;
   // what to do, for each faction, from today's and usual prices
+  // differences smaller than this aren't worth switching houses for (20c, or a tenth of the materials)
+  const worth = (own) => Math.max(20, 0.1 * copper(own.materials));
   const advice = (own) => {
-    const nowN = N.profit > own.profit, usualN = N.at_usual > own.at_usual;
+    const nowN = N.profit - own.profit, usualN = N.at_usual - own.at_usual, w = worth(own);
     const thinN = N.listings != null && N.listings < 10 ? ` Only ${N.listings} listed there, so post a few at a time.` : "";
-    if (nowN && usualN) return `Sell at Blackwater.${thinN}`;
-    if (!nowN && !usualN) return `Sell at your ${own.house} house.`;
-    if (!nowN) return `Your house pays more today, but it's ${own.vs_usual > 0 ? own.vs_usual + "% above usual" : "unusually high"}. If it drops back, switch to Blackwater.`;
-    return `Blackwater pays more today. At usual prices your ${own.house} house is better.`;
+    const nBetterNow = nowN > w, nBetterUsual = usualN > w, ownBetterUsual = usualN < -w;
+    if (nBetterNow && !ownBetterUsual) return `Sell at Blackwater.${thinN}`;
+    if (!nBetterNow && !nBetterUsual) return `Sell at your ${own.house} house.`;
+    if (!nBetterNow && nBetterUsual) {
+      if (own.vs_usual > 25) return `Your house pays more today, but its price is ${own.vs_usual}% above usual. If it falls back, Blackwater pays more.`;
+      if (N.vs_usual < -25) return `Your house pays more today, but Blackwater is ${-N.vs_usual}% below its usual. If it recovers, Blackwater pays more.`;
+      return `Your house pays more today. At usual prices Blackwater pays more, so check both before you sell.`;
+    }
+    const why = N.vs_usual > 25 ? `Blackwater is ${N.vs_usual}% above its usual` : "today's prices are unusual";
+    return `Blackwater pays more today, but ${why}. At usual prices your ${own.house} house is better.`;
   };
   const sc = (s, d, html, first) => `<section class="scene${first ? " first" : ""}" style="--s:${s}s;--d:${d}s">${html}</section>`;
   document.getElementById("frame").innerHTML = `

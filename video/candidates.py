@@ -214,13 +214,13 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
     # demand and margin, at each faction's best house
     for f in ("Alliance", "Horde"):
         x = H[best[f]]
-        roi = min(x["profit"], x["at_usual"]) / cost   # the lower of today and usual: no story from a crash or a spike
+        roi = min(x["profit"], x["at_usual"]) / x["cost"]   # the lower of today and usual: no story from a crash or a spike
         if x["floor"] >= THRESH["sales"] and roi >= THRESH["roi"]:
             stories.append(("high_demand", clamp(math.log10(1 + x["floor"]) / math.log10(2001)) * 0.5 + clamp(roi) * 0.5,
                             f"At least {int(x['floor'])} sell a day and it makes {round(100 * roi)}% (the lower of today and usual)", f))
-            if cost < 10000:
-                stories.append(("hidden_profit", clamp(roi / 1.5) * 0.6 + clamp(1 - cost / 10000) * 0.4,
-                                f"Costs {money(cost)} to make and returns {round(100 * roi)}% (the lower of today and usual)", f))
+            if x["cost"] < 10000:
+                stories.append(("hidden_profit", clamp(roi / 1.5) * 0.6 + clamp(1 - x["cost"] / 10000) * 0.4,
+                                f"Costs {money(x['cost'])} to make and returns {round(100 * roi)}% (the lower of today and usual)", f))
     # traps: looks profitable today, isn't at usual prices
     for h, x in H.items():
         if x["profit"] > 0 and x["at_usual"] < 0 and (x["floor"] >= THRESH["sales"] or x["vs_usual"] > THRESH["anomaly"]):
@@ -243,6 +243,7 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
         focus = H[best[side]]                # that faction's best house
     else:
         focus = max(H.values(), key=lambda x: x["floor"])
+    cost = focus["cost"]                             # materials at the house the story is about
     safe = min(focus["profit"], focus["at_usual"])   # the lower of today and usual
     roi = safe / cost
 
@@ -284,7 +285,7 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
     batch = int(min(THRESH["batch"], focus["floor"] / 5))
     hooks = {
         "high_demand": f"This {prof} recipe sells at least {int(focus['floor'])} a day.",
-        "hidden_profit": f"A {money(cost)} {prof} recipe most players skip.",
+        "hidden_profit": f"A {money(cost)} {prof} recipe returning {round(100 * roi)}%.",
         "house_gap": "Same recipe. Which house pays?",
         "anomaly": f"{iname} is {abs(round(100 * focus['vs_usual']))}% {'above' if focus['vs_usual'] > 0 else 'below'} its usual price.",
         "trap": "This looks profitable today. Here's the catch.",
