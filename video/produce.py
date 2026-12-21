@@ -64,7 +64,9 @@ def mystery_hook(cand, story):
     if cand["category"] == "high_demand":
         return f"Can you guess which {prof} recipe sells at least {floor:,} a day?"
     if cand["category"] == "hidden_profit":
-        return f"This {prof} recipe costs {cand['material_cost']} to make. Can you guess it?"
+        # absolute profit, not a percentage (COO: don't dress up small profits with percentages)
+        best = max((min(h["profit"], h["at_usual"]) for h in story["houses"] if h["faction"] != "Neutral"), default=0)
+        return f"This {prof} recipe makes {S.money(best)} a craft, even at usual prices. Can you guess it?"
     if cand["category"] == "anomaly":
         low = min(story["houses"], key=lambda h: h["vs_usual"] or 0)
         if (low["vs_usual"] or 0) < -25:
@@ -218,11 +220,12 @@ def main():
         if fmt == "mystery":
             icon = media.icon(cand["item_id"])
             if icon:
-                story.update(format="mystery", hook=mystery_hook(cand, story), profession=cand["profession"], icon=icon)
+                story.update(format="mystery", hook=mystery_hook(cand, story), profession=cand["profession"], icon=icon,
+                             cooldown=cand.get("cooldown", False))
                 probs = R.check(story)
                 if probs:
                     summary.append(f"- Mystery layout problem for {cand['item']}: " + "; ".join(probs[:2]) + " (used the original format)")
-                    story = {k: v for k, v in story.items() if k not in ("hook", "profession", "icon")} | {"format": "three-houses"}
+                    story = {k: v for k, v in story.items() if k not in ("hook", "profession", "icon", "cooldown")} | {"format": "three-houses"}
             else:
                 summary.append(f"- No Blizzard icon for {cand['item']}: used the original format")
         made = (cand, story)
