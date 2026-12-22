@@ -202,7 +202,7 @@ def metadata(cand, story, ref):
             f"Free addon GoldCraftForever shows them in game.\n\n"
             + " ".join(tags) + f"\n\nRef: {ref}")
     caption = (f"{cand['headline']} {item} · {market} · WoW Forever, snapshot {when}. "
-               f"Prices change hourly. Free addon GoldCraftForever: link in bio.\n\n" + " ".join(tags) + f"\n\nRef: {ref}")
+               f"Prices change hourly. Free addon & market prices: link in profile.\n\n" + " ".join(tags) + f"\n\nRef: {ref}")
     return {"youtube": {"title": title, "description": fit(desc, YT_DESC_MAX), "link": "https://" + prof_link("yt", prof)},
             "instagram": {"caption": fit(caption, IG_CAPTION_MAX), "link": "https://spawnframe.dev/ig (bio)"},
             "hashtags": tags}
@@ -324,7 +324,7 @@ def main():
         "best_house": cand["best_house"], "snapshot": story["snapshot"], "when": story["when"],
         "images": bool(card),
         "card_caption": (f"{cand['item']} · {cand['market']} · WoW Forever market card, snapshot {story['when']}. "
-                         f"{cand['why']}. Listings after fees, not completed sales. Free addon GoldCraftForever: link in bio.\n\n"
+                         f"{cand['why']}. Listings after fees, not completed sales. Free addon & market prices: link in profile.\n\n"
                          + " ".join(TAGS + [f"#{cand['profession'].replace(' ', '')}"]) + f"\n\nRef: {ref}-card"),
         "checks": {"figures": "match", "layout": "inside the safe area", "data_age_min": round((now_ts - story["snapshot"]) / 60)},
         **meta,
