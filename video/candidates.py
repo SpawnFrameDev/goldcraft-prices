@@ -152,10 +152,7 @@ def evaluate(slug, region, ruleset, market, listings, recipes, now_ts, recent, t
         alli[h] = sorted(v for v in (float(x or 0) for x in fl.values()) if v > 0)   # every item with sales here
 
     def demand_rank(h, prof, x):
-        arr, basis = peers[h].get(prof, []), f"{prof} crafts"
-        if len(arr) < THRESH["peer_min"]:
-            arr, basis = allc[h], "crafted items"
-        return (100 * bisect.bisect_left(arr, x) / len(arr) if arr and x > 0 else 0.0), basis, len(arr)
+        return rank_demand(peers[h].get(prof, []), allc[h], prof, x)
 
     featured = {n for d, n, _ in recent if (today - d).days < THRESH["cooldown_days"]}
     recent_profs = [p for d, _, p in sorted(recent, reverse=True)[:3] if p]
@@ -199,10 +196,10 @@ def evaluate(slug, region, ruleset, market, listings, recipes, now_ts, recent, t
                 # material sells, against every item with sales at this house
                 mf = max((float(floor.get(mk, {}).get(str(mats[i]), 0) or 0) for i in range(0, len(mats), 2)), default=0)
                 mpct = 100 * bisect.bisect_left(alli[h], mf) / len(alli[h]) if alli[h] and mf > 0 else 0.0
-                houses[h].update(demand_pct=pct, demand_basis=basis, demand_n=n, mat_pct=mpct)
+                houses[h].update(demand_pct=pct, demand_basis=basis, demand_n=n, mat_pct=mpct, mat_floor=mf)
             if bad or len(houses) < 3 or houses["Alliance"]["cost"] <= 0:
                 continue
-            cand = score(prof, rname, iname, houses, mats, cd, today, recent_profs)
+            cand = score(prof, rname, iname, houses, mats, cd, today, recent_profs, made)
             if cand:
                 cand.update({"market": market_label, "market_slug": slug, "market_key": f"{region}:{ruleset}", "item_id": item,
                              "mats": [[mats[i], mats[i + 1]] for i in range(0, len(mats), 2)],
@@ -212,14 +209,23 @@ def evaluate(slug, region, ruleset, market, listings, recipes, now_ts, recent, t
     return out
 
 
-def score(prof, rname, iname, H, mats, cd, today, recent_profs):
+def rank_demand(prof_floors, all_floors, prof, x):
+    """Percentile of an observed daily sales minimum among crafts with measured sales at the same house:
+    the profession's crafts, or every crafted item when the profession has fewer than peer_min (#34).
+    Returns (percentile 0-100, basis label, peer count). No sales seen ranks 0."""
+    arr, basis = sorted(prof_floors), f"{prof} crafts"
+    if len(arr) < THRESH["peer_min"]:
+        arr, basis = sorted(all_floors), "crafted items"
+    return (100 * bisect.bisect_left(arr, x) / len(arr) if arr and x > 0 else 0.0), basis, len(arr)
+
+
+def score(prof, rname, iname, H, mats, cd, today, recent_profs, made=1):
     N = H["Neutral"]
     cost = H["Alliance"]["cost"]
     # each faction's best house at usual prices (own house or Blackwater)
-    best = {}
-    for f in ("Alliance", "Horde"):
-        own = H[f]
-        best[f] = ("Neutral" if N["at_usual"] > own["at_usual"] else f)
+    # #35: stories are about a faction house; recipes where Blackwater is clearly better are skipped below,
+    # so smaller Blackwater edges never move a story's focus there
+    best = {"Alliance": "Alliance", "Horde": "Horde"}
     stories, risks = [], []
     # Zack, Dec 21: few players use Blackwater yet, so skip any recipe where Blackwater is the better place to sell
     # for either faction, today or at usual prices (differences under 20c or a tenth of the materials don't count)
@@ -242,7 +248,7 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
     # #34: only when it's a sell-now opportunity (above usual, profitable today, not a thin market); below usual is a
     # weaker crafting day, not an action, and loss-avoidance has its own stories (trap, craft vs sell)
     for h, x in ((k, v) for k, v in H.items() if k != "Neutral"):
-        if x["vs_usual"] >= THRESH["anomaly"] and x["profit"] > 0 and (x["listings"] is None or x["listings"] >= THRESH["thin"]):
+        if x["vs_usual"] >= THRESH["anomaly"] and x["profit"] > 0 and (x["listings"] or 0) >= THRESH["thin"]:
             hn = "Blackwater" if h == "Neutral" else f"the {h} house"
             stories.append(("anomaly", clamp(abs(x["vs_usual"]) / 1.0),
                             f"{iname} is {abs(round(100 * x['vs_usual']))}% {'above' if x['vs_usual'] > 0 else 'below'} usual at {hn}", h))
@@ -258,14 +264,19 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
                             f"Costs {money(x['cost'])} to make and returns {round(100 * roi)}% (the lower of today and usual)", f))
     # traps: looks profitable today, isn't at usual prices (faction houses)
     for h, x in ((k, v) for k, v in H.items() if k != "Neutral"):
-        if x["profit"] > 0 and x["at_usual"] < 0 and (x["floor"] >= THRESH["sales"] or x["vs_usual"] > THRESH["anomaly"]):
+        # #35: observed turnover required; the spike route also needs a non-thin, known market
+        if x["profit"] > 0 and x["at_usual"] < 0 and x["floor"] > 0 and (
+                x["floor"] >= THRESH["sales"] or (x["vs_usual"] > THRESH["anomaly"] and (x["listings"] or 0) >= THRESH["thin"])):
             hn = "Blackwater" if h == "Neutral" else f"the {h} house"
             stories.append(("trap", clamp((x["profit"] - x["at_usual"]) / max(cost, 1)),
                             f"Looks like {signed(x['profit'])} today at {hn}, but {signed(x['at_usual'])} at usual prices", h))
     # craft vs sell: loses at every house at usual prices, but the materials sell
+    # #35: compared with selling the materials, which also pays the 5% cut: crafting loses
+    # -(at_usual) - 5% of the materials. Both houses must lose, and the materials must be seen selling.
     F = [H["Alliance"], H["Horde"]]
-    if all(x["at_usual"] < 0 for x in F) and max(x["floor"] for x in F) >= THRESH["sales"]:
-        stories.append(("craft_vs_sell", clamp(-max(x["at_usual"] for x in F) / max(cost, 1)),
+    net = [-x["at_usual"] - 0.05 * x["cost"] for x in F]
+    if min(net) > 0 and max(x["floor"] for x in F) >= THRESH["sales"] and max(x["mat_floor"] for x in F) >= THRESH["sales"]:
+        stories.append(("craft_vs_sell", clamp(min(net) / max(cost, 1)),
                         f"Crafting loses money at every house at usual prices: sell the materials instead", None))
     if not stories:
         return None
@@ -278,7 +289,7 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
     elif side in best:
         focus = H[best[side]]                # that faction's best house
     else:
-        focus = max(H.values(), key=lambda x: x["floor"])
+        focus = max((H["Alliance"], H["Horde"]), key=lambda x: x["floor"])   # #35: faction houses only
     cost = focus["cost"]                             # materials at the house the story is about
     safe = min(focus["profit"], focus["at_usual"])   # the lower of today and usual
     roi = safe / cost
@@ -286,18 +297,27 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
     demand = 25 * clamp(focus["demand_pct"] / 100)      # relative to similar crafts at that house (#34)
     if cat in ("trap", "craft_vs_sell"):                # warnings: the product and its materials, averaged
         demand = 25 * clamp((focus["demand_pct"] + focus["mat_pct"]) / 200)
-    # a cooldown recipe can be made once per cooldown, so it never gets a 20-craft batch
-    per_day = (1 if cd else min(THRESH["batch"], focus["floor"] / 5)) * max(safe, 0)
+    # #35: one whole-number batch for the gate, the gain, the text and the title. Prices and profits are per item
+    # (materials divided by the recipe's yield); a craft makes `made` items. A cooldown recipe is one craft; otherwise
+    # up to 20 crafts, and no more items than a fifth of what's seen selling a day.
+    made = max(1, int(made or 1))
+    crafts = 1 if cd else int(min(THRESH["batch"], focus["floor"] / (5 * made)))
+    items = crafts * made
+    if crafts < 1:
+        return None                          # too little measured selling for even one craft
+    per_day = items * max(safe, 0)
     if cat in ("trap", "craft_vs_sell"):
-        loss = -max(x["at_usual"] for x in H.values()) if cat == "craft_vs_sell" else focus["profit"] - focus["at_usual"]
-        avoided = (1 if cd else min(THRESH["batch"], focus["floor"] / 5)) * loss   # what a batch would lose (or give back)
+        # craft vs sell: against selling the materials (both pay the 5% cut); trap: what today's price gives back
+        loss = min(-x["at_usual"] - 0.05 * x["cost"] for x in (H["Alliance"], H["Horde"])) if cat == "craft_vs_sell" \
+            else focus["profit"] - focus["at_usual"]
+        avoided = items * loss               # what a batch would lose (or give back)
         if avoided < THRESH["gain_min"]:
             return None                      # editorial gate: not worth a player's attention
         value = 8 * clamp(loss / max(cost, 1)) + 17 * clamp(math.log10(avoided / 1000) / math.log10(200))
     else:
         gain = per_day
         if cat == "anomaly":                 # the move must change what a batch earns, not just a percentage
-            gain = (1 if cd else min(THRESH["batch"], focus["floor"] / 5)) * (focus["profit"] - max(focus["at_usual"], 0))
+            gain = items * (focus["profit"] - max(focus["at_usual"], 0))
         if gain < THRESH["gain_min"] or focus["floor"] <= 0:
             return None                      # editorial gate: too small to act on, or nothing measured selling
         value = 8 * clamp(roi) + 17 * clamp(math.log10(max(gain, 1000) / 1000) / math.log10(200))   # 10s → 0, 20g → full
@@ -324,39 +344,43 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
         risks.append(f"only {days} days of history")
     if cd:
         risks.append("recipe has a cooldown")
-    batch = 1 if cd else int(min(THRESH["batch"], focus["floor"] / 5))
-    per = "per cooldown" if cd else f"for a {batch}-craft batch"
-    fh = next((("Blackwater" if h == "Neutral" else f"the {h} house") for h, x in H.items() if x is focus), "the best house")
+    unit = "a craft" if made == 1 else "each"          # per item; a multi-item craft is described per item
+    per = "per cooldown" if cd else (f"for {crafts} crafts" if made == 1 else f"for {crafts} crafts ({items} items)")
+    hs = next((f"{h} AH" for h, x in (("Alliance", H["Alliance"]), ("Horde", H["Horde"])) if x is focus), "the AH")
     top = max(1, round(100 - focus["demand_pct"]))
-    move = focus["profit"] - focus["at_usual"]
-    loss = -max(x["at_usual"] for x in H.values())
-    # the opening line, the mystery hook and the title all state the same supported benefit (#34)
-    hooks = {   # kept under ~80 characters so the opening scene fits; the profession is on screen already
-        "high_demand": (f"Top {top}% {prof} seller at {fh}: {signed(batch * safe)} {per}." if focus["demand_basis"] != "crafted items"
-                        else f"Top {top}% seller among crafts at {fh}: {signed(batch * safe)} {per}."),
-        "hidden_profit": f"A {money(cost)} {prof} craft that makes {signed(safe)} each, even at usual prices.",
+    move = focus["profit"] - max(focus["at_usual"], 0)
+    amount = {"trap": items * (focus["profit"] - focus["at_usual"]), "craft_vs_sell": avoided if cat == "craft_vs_sell" else 0,
+              "anomaly": items * move}.get(cat, items * safe)
+    peers = f"{prof} crafts" if focus["demand_basis"] != "crafted items" else "crafts"
+    # one claim for the opening line, the mystery hook and the title (#34). Sales are observed minimums
+    # ("at least N a day"), ranked against crafts with measured sales at that house, never total sales (#35).
+    hooks = {   # kept under ~82 characters so the opening scene fits; the profession is on screen already
+        "high_demand": f"{int(focus['floor'])}+ sold daily, top {top}% of {peers} at {hs}: {signed(items * safe)} {per}.",
+        "hidden_profit": f"{prof}: costs {money(cost)}, makes {signed(safe)} {unit} even at usual prices.",
         "house_gap": "Same recipe. Which house pays?",
-        "anomaly": f"Listed {round(100 * focus['vs_usual'])}% above usual at {fh}: {signed(move)} a craft over usual prices.",
-        "trap": f"Looks like {signed(focus['profit'])} a craft today at {fh}. At usual prices: {signed(focus['at_usual'])}.",
-        "craft_vs_sell": f"Loses {money(loss)} a craft at usual prices. Sell the materials instead.",
+        "anomaly": f"Listed {round(100 * focus['vs_usual'])}% above usual at {hs}: {signed(move)} {unit} over usual prices.",
+        "trap": f"Looks like {signed(focus['profit'])} {unit} today at {hs}. At usual prices: {signed(focus['at_usual'])}.",
+        "craft_vs_sell": f"Loses {money(avoided / items if cat == 'craft_vs_sell' else 0)} {unit} vs selling the materials. Sell them instead.",
     }
     titles = {
-        "high_demand": f"{iname}: a top {top}% seller, {signed(batch * safe)} {per}",
-        "hidden_profit": f"{iname}: {signed(safe)} a craft, even at usual prices",
+        "high_demand": f"{iname}: {int(focus['floor'])}+ sold daily, {signed(items * safe)} {per}",
+        "hidden_profit": f"{iname}: {signed(safe)} {unit}, even at usual prices",
         "house_gap": f"Alliance or Horde: where to sell {iname}",
-        "anomaly": f"{iname} is {abs(round(100 * focus['vs_usual']))}% {'above' if focus['vs_usual'] > 0 else 'below'} usual today",
+        "anomaly": f"{iname} is {round(100 * focus['vs_usual'])}% above usual today",
         "trap": f"{iname} looks profitable today. At usual prices it isn't",
-        "craft_vs_sell": f"Crafting {iname} loses {money(loss)} each: sell the materials",
+        "craft_vs_sell": f"Crafting {iname} loses money: sell the materials instead",
     }
+    if cat == "high_demand":
+        why = (f"At least {int(focus['floor'])} sold a day at {hs} (an observed minimum), more than "
+               f"{round(focus['demand_pct'])}% of the {focus['demand_n']} {peers} with measured sales there")
     return {
         "score": total, "parts": {"demand": round(demand), "value": round(value), "story": round(story),
                                   "confidence": round(confidence), "novelty": novelty, "access": access},
         "category": cat, "category_label": CATEGORY[cat], "theme_match": cat == theme, "focus_floor": int(focus["floor"]),
         "profession": prof, "recipe": rname, "item": iname, "headline": hooks[cat], "title": titles[cat], "why": why,
         "demand": {"percentile": round(focus["demand_pct"]), "basis": focus["demand_basis"], "peers": focus["demand_n"],
-                   "house": fh, "floor": int(focus["floor"])},
-        "gain": {"amount": signed(batch * safe if cat not in ("trap", "craft_vs_sell") else (batch * (move if cat == "trap" else loss))),
-                 "basis": per},
+                   "house": hs, "floor_min": int(focus["floor"]), "note": "observed minimum sold a day, ranked among measured peers"},
+        "gain": {"amount": signed(amount), "crafts": crafts, "items": items, "basis": per},
         "template_ready": True, "cooldown": bool(cd),   # the three-houses template shows any of these; new layouts come after the 30-day test
         "material_cost": money(cost),
         "houses": {("Blackwater" if h == "Neutral" else h): {
@@ -364,7 +388,7 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs):
             "profit_now": signed(x["profit"]), "profit_usual": signed(x["at_usual"]),
             "sold_a_day_at_least": int(x["floor"]), "listings": x["listings"]} for h, x in H.items()},
         "best_house": {f: ("Blackwater" if b == "Neutral" else f) for f, b in best.items()},
-        "batch": {"crafts": batch, "profit": signed(batch * safe)} if batch and safe > 0 else None,
+        "batch": {"crafts": crafts, "items": items, "profit": signed(items * safe)} if safe > 0 else None,
         "risks": risks,
     }
 

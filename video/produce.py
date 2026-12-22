@@ -71,6 +71,21 @@ def rank_key(c, prefer, mystery=False):
     return (c["category"] not in prefer, -c["score"])
 
 
+def final_hook(cand, story):
+    """The opening line for both formats: the candidate's benefit-led claim (#34), else the older fallbacks."""
+    return cand.get("headline") or PLAIN_HOOK.get(cand["category"]) or mystery_hook(cand, story)
+
+
+def as_mystery(story, cand, icon, check):
+    """The mystery version of a story that already passed the original-format check with its final hook.
+    If the mystery layout fails, keep the original story unchanged (same hook, already checked)."""
+    mys = story | {"format": "mystery", "profession": cand["profession"], "icon": icon, "cooldown": cand.get("cooldown", False)}
+    probs = check(mys)
+    if probs:
+        return story, f"- Mystery layout problem for {cand['item']}: " + "; ".join(probs[:2]) + " (used the original format)"
+    return mys, None
+
+
 def mystery_hook(cand, story):
     """The opening line: what's interesting, with the item's name held back. Only claims the data supports."""
     prof = cand["profession"]
@@ -264,24 +279,22 @@ def main():
     for cand in order[:4]:
         story = S.build(snapshot_for(cand, markets[cand["market_slug"]], listings[cand["market_slug"]]),
                         cand["item_id"], [tuple(m) for m in cand["mats"]], cand.get("makes", 1))
+        # #34/#35: the opening line states the candidate's supported benefit (the same claim as the title), and the
+        # layout is checked with that final line, in whichever format is published
+        story["hook"] = final_hook(cand, story)
         errs = verify(story, cand, now_ts)
         if not errs:
             errs = R.check(story)
         if errs:
             summary.append(f"- Skipped {cand['item']} ({cand['market']}): " + "; ".join(errs[:3]))
             continue
-        # #34: the opening line states the candidate's supported benefit (the same claim as the title)
-        story["hook"] = cand.get("headline") or PLAIN_HOOK.get(cand["category"]) or story.get("hook")
         fmt = choose_format(a.slot, today, a.format)
         if fmt == "mystery":
             icon = media.icon(cand["item_id"])
             if icon:
-                story.update(format="mystery", hook=cand.get("headline") or mystery_hook(cand, story), profession=cand["profession"], icon=icon,
-                             cooldown=cand.get("cooldown", False))
-                probs = R.check(story)
-                if probs:
-                    summary.append(f"- Mystery layout problem for {cand['item']}: " + "; ".join(probs[:2]) + " (used the original format)")
-                    story = {k: v for k, v in story.items() if k not in ("hook", "profession", "icon", "cooldown")} | {"format": "three-houses"}
+                story, note = as_mystery(story, cand, icon, R.check)
+                if note:
+                    summary.append(note)
             else:
                 summary.append(f"- No Blizzard icon for {cand['item']}: used the original format")
         made = (cand, story)
