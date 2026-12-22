@@ -29,6 +29,7 @@
 .in{animation:pop .4s ease-out var(--t) both}
 @keyframes pop{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 h1{font:700 104px/1.02 Grotesk,sans-serif;letter-spacing:-.03em;margin:0 0 30px}
+h1.long{font-size:80px}
 h2{font:700 80px/1.06 Grotesk,sans-serif;letter-spacing:-.02em;margin:0 0 34px}
 .kick{font:700 38px Mono;color:var(--cyan);letter-spacing:.05em;text-transform:uppercase;margin-bottom:14px}
 .recipe{font:600 40px/1.35 Jakarta;color:var(--silver);margin-bottom:34px}
@@ -102,7 +103,7 @@ h2{font:700 80px/1.06 Grotesk,sans-serif;letter-spacing:-.02em;margin:0 0 34px}
   <div class="mark"><img src="../brand/logo-mark.svg" alt="">SpawnFrame</div>
   <div class="top">WoW Forever · <b>${S.market}</b> · ${S.when}</div>
   ${sc(0, 5.4, `<div class="recipe in" style="--t:0s"><i style="font-size:50px;font-weight:700;color:var(--cyan)">${S.item}</i><br>${S.materials.join(" + ")}</div>
-    <h1 class="in" style="--t:.15s">${S.hook || "Worth crafting today?"}</h1>
+    <h1 class="in${(S.hook || "").length > 56 ? " long" : ""}" style="--t:.15s">${S.hook || "Worth crafting today?"}</h1>
     ${pair(A, "profit", "profit_txt", .4)}${pair(Hd, "profit", "profit_txt", .7)}
     <p class="note in" style="--t:1.2s">Potential profit per craft, from today's listings</p>`, true)}
   ${sc(5.1, 6.4, `<h2 class="in" style="--t:5.15s">How it adds up</h2>
