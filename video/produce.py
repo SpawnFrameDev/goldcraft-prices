@@ -62,12 +62,13 @@ def choose_format(slot, today, forced=None):
     return f if f in FORMATS_ON else "three-houses"
 
 
-def rank_key(c, prefer):
-    """Order stories by the slot's preference list first (its order matters: in a mystery slot trap and
-    craft_vs_sell come first), then by score. Before Dec 22 only membership counted, so a high-scoring
-    high_demand story could beat a trap in a mystery slot."""
-    pos = prefer.index(c["category"]) if c["category"] in prefer else len(prefer)
-    return (pos, -c["score"])
+def rank_key(c, prefer, mystery=False):
+    """Mystery slots (Dec 22): the preference list's order counts, so trap and craft_vs_sell come first, then
+    score. Original-format slots keep their old ranking: any preferred category first, then score."""
+    if mystery:
+        pos = prefer.index(c["category"]) if c["category"] in prefer else len(prefer)
+        return (pos, -c["score"])
+    return (c["category"] not in prefer, -c["score"])
 
 
 def mystery_hook(cand, story):
@@ -244,10 +245,11 @@ def main():
     prefer = SLOT[a.slot]["prefer"]
     # COO, Dec 21: in a mystery slot, try loss-avoidance stories first (the mystery-and-warning hybrid), when the
     # data has one; otherwise the slot's usual preference applies
-    if choose_format(a.slot, today, a.format) == "mystery":
+    is_mystery = choose_format(a.slot, today, a.format) == "mystery"
+    if is_mystery:
         prefer = ["trap", "craft_vs_sell"] + [c for c in prefer if c not in ("trap", "craft_vs_sell")]
     ok = [c for c in cands if c["category"] in TEMPLATE_READY and c["score"] >= C.THRESH["publish"]]
-    ok.sort(key=lambda c: rank_key(c, prefer))
+    ok.sort(key=lambda c: rank_key(c, prefer, is_mystery))
     seen, order = set(), []
     for c in ok:
         if c["item"] not in seen:

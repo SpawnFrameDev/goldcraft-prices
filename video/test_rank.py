@@ -10,8 +10,12 @@ exec(compile(ast.Module(body=[fn], type_ignores=[]), "produce.py", "exec"), ns)
 rank_key = ns["rank_key"]
 
 
-def order(cands, prefer):
-    return [c["id"] for c in sorted(cands, key=lambda c: rank_key(c, prefer))]
+def order(cands, prefer, mystery=False):
+    return [c["id"] for c in sorted(cands, key=lambda c: rank_key(c, prefer, mystery))]
+
+
+def old_order(cands, prefer):   # the ranking before Dec 22
+    return [c["id"] for c in sorted(cands, key=lambda c: (c["category"] not in prefer, -c["score"]))]
 
 
 class RankTest(unittest.TestCase):
@@ -24,14 +28,17 @@ class RankTest(unittest.TestCase):
 
     def test_mystery_slot_puts_warnings_first(self):
         prefer = ["trap", "craft_vs_sell", "high_demand", "hidden_profit"]   # 9am slot in a mystery day
-        self.assertEqual(order(self.cands, prefer), ["trap75", "cvs80", "demand90", "anom95"])
+        self.assertEqual(order(self.cands, prefer, mystery=True), ["trap75", "cvs80", "demand90", "anom95"])
 
-    def test_original_slot_keeps_its_order(self):
-        prefer = ["high_demand", "hidden_profit"]
-        self.assertEqual(order(self.cands, prefer), ["demand90", "anom95", "cvs80", "trap75"])
+    def test_original_slots_rank_exactly_as_before(self):
+        extra = [{"id": "hidden74", "category": "hidden_profit", "score": 74}]
+        for prefer in (["high_demand", "hidden_profit"], ["hidden_profit", "high_demand", "trap"],
+                       ["anomaly", "trap", "craft_vs_sell"]):
+            self.assertEqual(order(self.cands + extra, prefer), old_order(self.cands + extra, prefer), prefer)
 
     def test_score_breaks_ties_within_a_category(self):
         c = [{"id": "t72", "category": "trap", "score": 72}, {"id": "t88", "category": "trap", "score": 88}]
+        self.assertEqual(order(c, ["trap"], mystery=True), ["t88", "t72"])
         self.assertEqual(order(c, ["trap"]), ["t88", "t72"])
 
 
