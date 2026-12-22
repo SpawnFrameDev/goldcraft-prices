@@ -49,14 +49,17 @@ REGIONS = {"US"}   # Zack, Dec 21: US realms only for now (largest audience)
 # COO: morning original, afternoon mystery, evening either (alternating by day so formats and times can be
 # compared separately).
 FORMATS_ON = {"three-houses", "mystery"}   # mystery approved by Zack, Dec 20
-SLOT_FORMAT = {"9am": "three-houses", "1pm": "mystery", "7pm": "alternate"}
+# Formats rotate through the slots day by day (COO, Dec 21), so a format's results aren't tied to one time of day:
+# day 1 9am original / 1pm mystery / 7pm original, day 2 9am mystery / 1pm original / 7pm mystery, and so on.
+SLOT_ORDER = ["9am", "1pm", "7pm"]
+REVEAL_AT = {"mystery": 9.0}   # seconds; recorded with each video for retention before/after the reveal
 
 
 def choose_format(slot, today, forced=None):
-    f = forced or SLOT_FORMAT[slot]
-    if f == "alternate":
-        f = "mystery" if today.toordinal() % 2 else "three-houses"
-    return f if (forced or f in FORMATS_ON) else "three-houses"
+    if forced:
+        return forced
+    f = ["three-houses", "mystery"][(today.toordinal() + SLOT_ORDER.index(slot)) % 2]
+    return f if f in FORMATS_ON else "three-houses"
 
 
 def mystery_hook(cand, story):
@@ -64,10 +67,12 @@ def mystery_hook(cand, story):
     prof = cand["profession"]
     worth = lambda h: max(20, 0.1 * h["profit"] if h["profit"] > 0 else 20)
     if any(h["faction"] != "Neutral" and h["vs_usual"] and h["vs_usual"] > 25 and h["profit"] - h["at_usual"] > worth(h) for h in story["houses"]):
-        return f"This {prof} recipe looks profitable today. But there's a catch."
+        return f"This {prof} recipe looks profitable, until you check its usual price."
     floor = cand.get("focus_floor") or max(x["sold_a_day_at_least"] for x in cand["houses"].values())
     if cand["category"] == "craft_vs_sell":
-        return f"This {prof} recipe loses money at every house. Can you guess it?"
+        return f"Can you guess which {prof} recipe is worth less than its materials?"
+    if cand["category"] == "trap":
+        return f"Can you guess which {prof} recipe might actually be costing you gold?"
     if cand["category"] == "high_demand":
         return f"Can you guess which {prof} recipe sells at least {floor:,} a day?"
     if cand["category"] == "hidden_profit":
@@ -229,6 +234,10 @@ def main():
         cands += C.evaluate(slug, region, ruleset, markets[slug], listings[slug], recipes, now_ts, recent, today)
 
     prefer = SLOT[a.slot]["prefer"]
+    # COO, Dec 21: in a mystery slot, try loss-avoidance stories first (the mystery-and-warning hybrid), when the
+    # data has one; otherwise the slot's usual preference applies
+    if choose_format(a.slot, today, a.format) == "mystery":
+        prefer = ["trap", "craft_vs_sell"] + [c for c in prefer if c not in ("trap", "craft_vs_sell")]
     ok = [c for c in cands if c["category"] in TEMPLATE_READY and c["score"] >= C.THRESH["publish"]]
     ok.sort(key=lambda c: (c["category"] not in prefer, -c["score"]))
     seen, order = set(), []
@@ -324,6 +333,8 @@ def main():
         history.append({"id": vid, "ref": ref, "status": "ready", "pool": pool, "date": today.isoformat(), "slot": a.slot, "made": now_ts, "item": cand["item"],
                         "item_id": cand["item_id"], "profession": cand["profession"], "market": cand["market"],
                         "category": cand["category"], "score": cand["score"], "template": story["format"],
+                        "hook": story.get("hook") or "Worth crafting today?", "reveal_s": REVEAL_AT.get(story["format"]),
+                        "market_key": cand["market_key"],
                         "duration_s": R.length(story), "snapshot": story["snapshot"],
                         # filled in by the analytics job when it finds the post (by its Ref line); None = not seen yet
                         "youtube_id": None, "youtube_published": None, "instagram_id": None, "instagram_published": None})
