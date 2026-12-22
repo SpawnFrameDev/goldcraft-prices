@@ -189,6 +189,8 @@ def metadata(cand, story, ref):
         "craft_vs_sell": f"Stop crafting {item}: sell the materials instead (WoW Forever {market})",
     }
     title = titles.get(cand["category"], f"Where to sell {item} today (WoW Forever {market})")
+    if cand.get("title"):              # #34: the candidate's own claim, the same one the video opens with
+        title = f"{cand['title']} (WoW Forever {market})"
     if story["format"] == "mystery":   # don't give the answer away in the title
         title = f"{story['hook']} (WoW Forever {market})"
     if len(title) > YT_TITLE_MAX:      # drop the market tag first, then shorten at a word boundary
@@ -268,13 +270,13 @@ def main():
         if errs:
             summary.append(f"- Skipped {cand['item']} ({cand['market']}): " + "; ".join(errs[:3]))
             continue
-        if cand["category"] in PLAIN_HOOK:
-            story["hook"] = PLAIN_HOOK[cand["category"]]
+        # #34: the opening line states the candidate's supported benefit (the same claim as the title)
+        story["hook"] = cand.get("headline") or PLAIN_HOOK.get(cand["category"]) or story.get("hook")
         fmt = choose_format(a.slot, today, a.format)
         if fmt == "mystery":
             icon = media.icon(cand["item_id"])
             if icon:
-                story.update(format="mystery", hook=mystery_hook(cand, story), profession=cand["profession"], icon=icon,
+                story.update(format="mystery", hook=cand.get("headline") or mystery_hook(cand, story), profession=cand["profession"], icon=icon,
                              cooldown=cand.get("cooldown", False))
                 probs = R.check(story)
                 if probs:
