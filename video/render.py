@@ -40,7 +40,7 @@ MEASURE = """() => {
     if (!n.textContent.trim() || !seen(n.parentElement)) continue;
     const r = document.createRange(); r.selectNodeContents(n);
     for (const b of r.getClientRects()) out.push({ x: b.left, y: b.top, r: b.right, b: b.bottom,
-      header: !!n.parentElement.closest('.mark, .top'), text: n.textContent.trim().slice(0, 40) });
+      header: !!n.parentElement.closest('.mark, .top, .series'), text: n.textContent.trim().slice(0, 40) });
   }
   return out;
 }"""
