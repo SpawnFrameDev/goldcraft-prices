@@ -18,8 +18,9 @@ ROOT = Path(__file__).resolve().parent
 MUSIC = Path(os.environ.get("MUSIC", ROOT / "music" / "armonicamente-game-setting-fantasy-142092.mp3"))
 FPS = 30
 MUSIC_LEN = 45.035  # the track is played from MUSIC_LEN - length so the video ends on its real ending
-LENGTHS = {"three-houses": 34.0, "mystery": 26.0}
-STILLS = {"three-houses": [1.0, 3.0, 9.5, 15.5, 20.5, 26.0, 33.0], "mystery": [0.5, 2.5, 6.0, 8.8, 10.5, 16.0, 23.5]}
+LENGTHS = {"three-houses": 34.0, "mystery": 26.0, "watch": 27.0}
+STILLS = {"three-houses": [1.0, 3.0, 9.5, 15.5, 20.5, 26.0, 33.0], "mystery": [0.5, 2.5, 6.0, 8.8, 10.5, 16.0, 23.5],
+          "watch": [0.6, 2.0, 7.5, 13.0, 18.5, 24.0, 26.5]}
 LENGTH = LENGTHS["three-houses"]   # kept for callers that record the default length
 
 
