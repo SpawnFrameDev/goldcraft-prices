@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- Market Watch: how a group of items moved at the faction houses before and after a dated event (#43/#44, Dec 24).
+     1080x1920, 27 s. Same look, header and safe area as three-houses.html; filled from window.STORY (story_watch.py).
+     COO rules: factions separately, UTC windows and item counts on screen, "observed after", no buy advice.
+     Old three-houses note follows for the shared styles: "Which house should you sell at?" 1080x1920, 34 s, SpawnFrame navy/cyan/silver with a small SpawnFrame wordmark
+     on every frame; the product (GoldCraftForever) keeps its gold name on the end card. Filled from window.STORY
+     (story_three_houses.py); rendered frame by frame by render.py.
+     Faction houses lead (Zack, Dec 21): each faction sees its own house; Blackwater is a one-line footnote.
+     Alliance and Horde results appear side by side as information, never as a choice between them.
+     Scenes cross-fade with no empty frames. The recipe and the main comparison are on screen by 1 s.
+     Content stays between y 300 and 1450 and left of x 910: YouTube and Instagram cover the bottom and right edge. -->
+<style>
+@font-face{font-family:Grotesk;src:url(../fonts/space-grotesk-latin-700-normal.woff2)}
+@font-face{font-family:Jakarta;src:url(../fonts/plus-jakarta-sans-latin-500-normal.woff2);font-weight:500}
+@font-face{font-family:Jakarta;src:url(../fonts/plus-jakarta-sans-latin-600-normal.woff2);font-weight:700}
+@font-face{font-family:Mono;src:url(../fonts/jetbrains-mono-latin-500-normal.woff2)}
+:root{--bg:#060A12;--panel:#0B1324;--line:#233354;--cyan:#00E5FF;--ice:#F4F7FB;--silver:#C5D1E0;--pewter:#8A99B0;
+  --a:#6fa8ff;--h:#ff7a6b;--n:#00E5FF;--good:#3DDC97;--bad:#FF7A7A;--gcf:#ffcc57}
+*{box-sizing:border-box}html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:var(--bg)}
+.frame{position:relative;width:1080px;height:1920px;overflow:hidden;color:var(--ice);font-family:Jakarta,sans-serif;
+  background:radial-gradient(ellipse at 50% 15%,#0f1d38 0%,var(--bg) 62%)}
+.mark{position:absolute;top:118px;left:80px;display:flex;align-items:center;gap:14px;font:700 32px Grotesk;color:var(--silver);opacity:.85;letter-spacing:-.01em}
+.mark img{width:44px;height:44px}
+/* Market Watch series line (#43/#44, Dec 24): the first thing on screen says what this is */
+.series{position:absolute;top:172px;left:80px;right:60px;font:700 40px/1.2 Grotesk;color:var(--cyan);letter-spacing:-.01em}
+.top{position:absolute;top:226px;left:80px;right:60px;font:500 29px/1.4 Mono,monospace;color:var(--pewter)}
+.top b{color:var(--cyan);font-weight:500}
+.scene{position:absolute;left:80px;width:830px;top:300px;height:1150px;display:flex;flex-direction:column;justify-content:center;opacity:0;
+  animation:fin .3s ease-out var(--s) both, fout .3s ease-in calc(var(--s) + var(--d) - .3s) forwards}
+.scene.first{animation:fout .3s ease-in calc(var(--d) - .3s) forwards;opacity:1}
+@keyframes fin{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes fout{from{opacity:1}to{opacity:0}}
+.in{animation:pop .4s ease-out var(--t) both}
+@keyframes pop{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+h1{font:700 104px/1.02 Grotesk,sans-serif;letter-spacing:-.03em;margin:0 0 30px}
+h1.long{font-size:80px}
+h2{font:700 80px/1.06 Grotesk,sans-serif;letter-spacing:-.02em;margin:0 0 34px}
+.kick{font:700 38px Mono;color:var(--cyan);letter-spacing:.05em;text-transform:uppercase;margin-bottom:14px}
+.recipe{font:600 40px/1.35 Jakarta;color:var(--silver);margin-bottom:34px}
+.recipe i{font-style:normal;color:var(--ice)}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+.lab{font:600 42px/1.3 Jakarta;color:var(--silver)}
+.note{font:500 36px/1.42 Jakarta;color:var(--pewter);margin-top:24px}
+.A{--c:var(--a)}.H{--c:var(--h)}.N{--c:var(--n)}
+.pair{display:flex;justify-content:space-between;align-items:baseline;padding:20px 0;border-bottom:2px solid var(--line)}
+.pair .h{font:700 46px Jakarta;border-left:12px solid var(--c);padding-left:22px;white-space:nowrap}
+.pair .h small{display:block;font:500 26px Mono;color:var(--pewter);margin-top:4px;white-space:nowrap}
+.pair .v{font:700 76px Grotesk;letter-spacing:-.02em;white-space:nowrap}
+.card{background:var(--panel);border:2px solid var(--line);border-top:10px solid var(--c);border-radius:22px;padding:24px 34px;margin-bottom:26px}
+.card .who{font:700 44px Jakarta;margin-bottom:8px}
+.row{display:flex;justify-content:space-between;align-items:baseline;font:600 42px Jakarta;color:var(--silver);padding:5px 0}
+.row b{font:700 64px Grotesk;letter-spacing:-.02em}
+.row.win b::after{content:"  ✓";font-size:42px;color:var(--cyan)}
+.bars{margin:6px 0 10px}
+.bh{font:700 40px Jakarta;border-left:12px solid var(--c);padding-left:18px;margin:22px 0 8px}
+.bar{display:flex;align-items:center;gap:18px;margin:6px 0}
+.bar span{width:120px;font:500 30px Mono;color:var(--pewter)}
+.bar i{display:block;height:44px;border-radius:0 8px 8px 0;background:var(--c);transform-origin:left;animation:grow .6s ease-out var(--t) both}
+.bar i.u{background:transparent;border:3px solid var(--c);border-left:none}
+.bar b{font:700 40px Grotesk;white-space:nowrap}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.big{font:700 104px/1.1 Grotesk;letter-spacing:-.03em;margin:6px 0}
+.chip{display:inline-block;font:700 40px/1.35 Jakarta;color:#06121c;background:var(--cyan);border-radius:16px;padding:16px 24px;margin-top:10px}
+.sold{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--line);padding:22px 0}
+.sold .h{font:700 54px Jakarta;border-left:12px solid var(--c);padding-left:22px}
+.sold .v{font:700 100px Grotesk}
+.act{background:var(--panel);border:2px solid var(--line);border-left:12px solid var(--c);border-radius:18px;padding:22px 28px;margin-bottom:22px}
+.act .who{font:700 36px Mono;color:var(--pewter);text-transform:uppercase;letter-spacing:.04em}
+.act p{margin:8px 0 0;font:700 46px/1.25 Jakarta}
+.cta{display:flex;align-items:center;gap:26px;margin-top:34px}
+.cta img{width:110px;height:110px}
+.url{font:700 64px Mono;color:var(--cyan);margin-top:22px}
+
+.ex{background:var(--panel);border:2px solid var(--line);border-radius:20px;padding:16px 28px;margin-bottom:20px}
+.ex .nm{font:700 44px Jakarta;color:var(--ice);margin-bottom:4px}
+.ex .r{display:flex;justify-content:space-between;align-items:baseline;font:600 36px Jakarta;color:var(--silver);padding:4px 0}
+.ex .r .f{border-left:10px solid var(--c);padding-left:16px}
+.ex .r b{font:700 40px Grotesk;color:var(--ice)}
+.ex .r em{font:700 36px Grotesk;font-style:normal;margin-left:18px}
+.chg{background:var(--panel);border:2px solid var(--line);border-left:12px solid var(--cyan);border-radius:18px;padding:26px 30px}
+.chg p{margin:0 0 10px;font:700 50px/1.2 Jakarta}
+.chg p + p{font:600 40px/1.3 Jakarta;color:var(--silver)}
+</style></head><body><div class="frame" id="frame"></div>
+<script>
+// window.STORY is set by render.py before this runs
+(function () {
+  const S = window.STORY;
+  const cls = (f) => f[0];
+  const sc = (s, d, html, first) => `<section class="scene${first ? " first" : ""}" style="--s:${s}s;--d:${d}s">${html}</section>`;
+  const pair = (x, t0) => `<div class="pair in ${cls(x.faction)}" style="--t:${t0}s"><span class="h">${x.faction} house<small>${x.faction} players</small></span><span class="v ${x.neg ? "neg" : "pos"}">${x.value}</span></div>`;
+  const ex = (it, t0) => `<div class="ex in" style="--t:${t0}s"><div class="nm">${it.name}</div>${it.rows.map((r) =>
+      `<div class="r ${cls(r.faction)}"><span class="f">${r.faction}</span><span><b>${r.before} → ${r.after}</b><em class="${r.up ? "pos" : "neg"}">${r.pct}</em></span></div>`).join("")}</div>`;
+  document.getElementById("frame").innerHTML = `
+  <div class="mark"><img src="../brand/logo-mark.svg" alt="">SpawnFrame</div>
+  <div class="series">WoW Forever · Market Watch</div>
+  <div class="top"><b>${S.market}</b> · ${S.when}</div>
+  ${sc(0, 5.6, `<div class="kick in" style="--t:0s">${S.kicker}</div>
+    <h1 class="in${S.hook.length > 56 ? " long" : ""}" style="--t:0s">${S.hook}</h1>
+    ${S.headline.map((x, i) => pair(x, 0.4 + i * 0.3)).join("")}
+    <p class="note in" style="--t:1.1s">${S.headline_note}</p>`, true)}
+  ${sc(5.3, 5.4, `<h2 class="in" style="--t:5.35s">What changed</h2>
+    <div class="chg in" style="--t:5.6s">${S.changed.map((l) => `<p>${l}</p>`).join("")}</div>
+    <p class="note in" style="--t:6.2s">Source: ${S.source}.</p>`)}
+  ${sc(10.4, 6.2, `<h2 class="in" style="--t:10.45s">Before → after</h2>
+    ${S.examples.map((it, i) => ex(it, 10.7 + i * 0.3)).join("")}
+    <p class="note in" style="--t:11.8s">Median lowest listing per day. Listed at each house: ${S.listed.map((x) => `${x.faction} ${x.value}`).join(", ")} more units.</p>`)}
+  ${sc(16.3, 4.9, `<h2 class="in" style="--t:16.35s">What fell least</h2>
+    ${S.held.map((it, i) => ex(it, 16.6 + i * 0.3)).join("")}
+    <p class="note in" style="--t:17.4s">${S.held_note.charAt(0).toUpperCase() + S.held_note.slice(1)}. Observed after the hotfix; other things move prices too.</p>`)}
+  ${sc(20.9, 6.1, `<h2 class="in" style="--t:20.95s">What it means</h2>
+    ${S.takeaways.map((t, i) => `<div class="act in N" style="--t:${21.2 + i * 0.3}s"><div class="who">${t.who}</div><p>${t.text}</p></div>`).join("")}
+    <div class="cta in" style="--t:23.0s"><img src="../brand/logo-mark.svg" alt=""><div><div style="font:700 56px Grotesk;color:var(--gcf);letter-spacing:-.02em">GoldCraftForever</div>
+    <div class="lab" style="color:var(--pewter);font-size:36px">Free addon &amp; market prices —<br>link in profile</div></div></div>
+    <div class="url in" style="--t:23.3s">spawnframe.dev</div>`)}`;
+})();
+</script></body></html>

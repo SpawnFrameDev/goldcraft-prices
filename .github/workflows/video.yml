@@ -29,6 +29,11 @@ on:
         description: "Store the checked story for review instead of a video"
         type: boolean
         default: false
+      watch:
+        description: "Market Watch episode instead of the slot's pick (#43/#44; leave empty normally)"
+        type: choice
+        options: ["", "herbs-2026-12-17"]
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -64,6 +69,7 @@ jobs:
           SLOT_INPUT: ${{ inputs.slot }}
           DRY: ${{ inputs.dry_run }}
           FORMAT: ${{ inputs.format }}
+          WATCH: ${{ inputs.watch }}
           SAMPLE: ${{ inputs.sample }}
         run: |
           case "$EVENT_SCHEDULE" in
@@ -73,4 +79,4 @@ jobs:
             *) SLOT="${SLOT_INPUT:-1pm}" ;;
           esac
           python video/produce.py --slot "$SLOT" --out out $([ "$DRY" = "true" ] && echo --dry-run) \
-            $([ -n "$FORMAT" ] && echo --format "$FORMAT") $([ "$SAMPLE" = "true" ] && echo --sample)
+            $([ -n "$FORMAT" ] && echo --format "$FORMAT") $([ "$SAMPLE" = "true" ] && echo --sample) $([ -n "$WATCH" ] && echo --watch "$WATCH")

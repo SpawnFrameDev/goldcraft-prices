@@ -26,6 +26,7 @@ import candidates as C          # noqa: E402
 import story_three_houses as S  # noqa: E402
 import render as R              # noqa: E402
 import media                    # noqa: E402
+import story_watch as W         # noqa: E402
 
 ET = ZoneInfo("America/New_York")
 KV = f"https://api.cloudflare.com/client/v4/accounts/{C.ACCOUNT}/storage/kv/namespaces/{C.NS}/values/"
@@ -232,6 +233,58 @@ def report(lines):
             f.write("\n".join(lines) + "\n")
 
 
+def watch(a):
+    """A Market Watch episode (#43/#44): one dated event, faction houses before and after, from the public day
+    summaries. Rendered and stored for spawnframe.dev/hq/videos like every Short; Zack reviews and posts it."""
+    now = dt.datetime.now(ET); now_ts = int(now.timestamp()); today = now.date()
+    E = W.EVENTS[a.watch]
+    slug = f'{E["region"]}-{E["ruleset"].lower()}'
+    names = {int(k): v[0] for k, v in C.load_market(slug, None)["j"]["items"].items()}
+    story = W.build(a.watch, names, when=f"{now:%b %-d}, data to " + (dt.date(1970, 1, 1) + dt.timedelta(E["post"][1])).strftime("%b %-d") + " UTC")
+    errs = R.check(story)
+    summary = [f"## Market Watch: {a.watch}, {now:%b %-d %-I:%M %p} ET", f"Check: {json.dumps(story['check'])}"]
+    if errs:
+        summary.append("**Not made**: " + "; ".join(errs[:3])); report(summary); return
+    out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
+    vid = f"{today:%Y%m%d}-watch-{a.watch}"
+    fname = f"SpawnFrame Market Watch {today:%Y-%m-%d} {a.watch}.mp4"
+    mp4 = out / fname
+    R.render(story, mp4)
+    ref = f"SF-{today:%Y%m%d}-watch"
+    market = story["market"]
+    title = fit(f"{story['hook']} (WoW Forever {market})", YT_TITLE_MAX)
+    tags = TAGS + ["#Herbalism"] if E["group"] == "herbs" else TAGS
+    head = " ".join(f"{x['faction']} {x['value']}" for x in story["headline"])
+    desc = (f"{story['headline_note']}: {head}. {story['changed_when']}: {' '.join(story['changed'])} "
+            f"Observed after the hotfix; other things move prices too. From Blizzard's own WoW Forever auction house data.\n\n"
+            f"Free addon GoldCraftForever shows prices in game: spawnframe.dev\n\n" + " ".join(tags) + f"\n\nRef: {ref}")
+    caption = (f"{story['hook']} {head} ({market}). Observed after the hotfix. Free addon & market prices: link in profile.\n\n"
+               + " ".join(tags) + f"\n\nRef: {ref}")
+    entry = {"id": vid, "ref": ref, "status": "ready", "expires": now_ts + FILE_TTL, "slot": a.slot, "made": now_ts, "file": fname,
+             "bytes": mp4.stat().st_size, "item": f"Market Watch: {E['kicker'].lower()}, {E['group']}", "profession": "Herbalism" if E["group"] == "herbs" else "",
+             "market": market, "category": "watch", "category_label": "Market Watch", "score": 0, "format": "watch",
+             "headline": story["hook"], "why": f"{story['headline_note']}: {head}", "risks": ["observed after the hotfix, not proven cause"],
+             "materials": [], "material_cost": "", "houses": {}, "best_house": {}, "when": story["when"], "images": False,
+             "checks": {"figures": "from the public day summaries", "layout": "inside the safe area"},
+             "youtube": {"title": title, "description": fit(desc, YT_DESC_MAX), "link": "https://spawnframe.dev"},
+             "instagram": {"caption": fit(caption, IG_CAPTION_MAX), "link": "https://spawnframe.dev/ig (bio)"}, "hashtags": tags}
+    (out / f"{vid}.json").write_text(json.dumps(entry | {"story": story}, indent=1, ensure_ascii=False))
+    summary.append(f"Title: {title}")
+    if not a.dry_run:
+        kv_put(f"video:file:{vid}", mp4.read_bytes(), ttl=FILE_TTL, content_type="video/mp4")
+        ready = [r for r in (kv_get("video:ready") or []) if now_ts - r["made"] < READY_DAYS * 86400 and r["id"] != vid]
+        kv_put("video:ready", [entry] + ready)
+        history = kv_get("video:history") or []
+        history.append({"id": vid, "ref": ref, "status": "ready", "date": today.isoformat(), "slot": a.slot, "made": now_ts,
+                        "item": entry["item"], "item_id": None, "profession": entry["profession"], "market": market, "category": "watch",
+                        "score": 0, "template": "watch", "hook": story["hook"], "reveal_s": None, "market_key": f'{E["region"].upper()}:{E["ruleset"]}',
+                        "duration_s": R.length(story), "snapshot": None, "youtube_id": None, "youtube_published": None,
+                        "instagram_id": None, "instagram_published": None})
+        kv_put("video:history", history)
+        summary.append("Stored for spawnframe.dev/hq/videos.")
+    report(summary)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--slot", choices=SLOT, required=True)
@@ -239,7 +292,10 @@ def main():
     ap.add_argument("--out", default="out")
     ap.add_argument("--format", choices=["three-houses", "mystery"], help="force a format (samples and tests)")
     ap.add_argument("--sample", action="store_true", help="store the checked story in KV as video:sample for review; no video")
+    ap.add_argument("--watch", choices=sorted(W.EVENTS), help="make a Market Watch episode for this event instead of the slot's pick")
     a = ap.parse_args()
+    if a.watch:
+        return watch(a)
     now = dt.datetime.now(ET)
     now_ts = int(now.timestamp())
     today = now.date()
