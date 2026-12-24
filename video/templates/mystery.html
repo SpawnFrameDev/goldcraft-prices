@@ -18,7 +18,9 @@
   background:radial-gradient(ellipse at 50% 15%,#0f1d38 0%,var(--bg) 62%)}
 .mark{position:absolute;top:118px;left:80px;display:flex;align-items:center;gap:14px;font:700 32px Grotesk;color:var(--silver);opacity:.85}
 .mark img{width:44px;height:44px}
-.top{position:absolute;top:180px;left:80px;right:60px;font:500 29px/1.4 Mono,monospace;color:var(--pewter)}
+/* Market Watch series line (#43/#44, Dec 24): the first thing on screen says what this is */
+.series{position:absolute;top:172px;left:80px;right:60px;font:700 40px/1.2 Grotesk;color:var(--cyan);letter-spacing:-.01em}
+.top{position:absolute;top:226px;left:80px;right:60px;font:500 29px/1.4 Mono,monospace;color:var(--pewter)}
 .top b{color:var(--cyan);font-weight:500}
 .scene{position:absolute;left:80px;width:830px;top:300px;height:1150px;display:flex;flex-direction:column;justify-content:center;opacity:0;
   animation:fin .3s ease-out var(--s) both, fout .3s ease-in calc(var(--s) + var(--d) - .3s) forwards}
@@ -87,7 +89,8 @@ h2{font:700 76px/1.06 Grotesk,sans-serif;letter-spacing:-.02em;margin:0 0 30px}
   const R = 9.0;   // the reveal moment
   document.getElementById("frame").innerHTML = `
   <div class="mark"><img src="../brand/logo-mark.svg" alt="">SpawnFrame</div>
-  <div class="top">WoW Forever · <b>${S.market}</b> · ${S.when}</div>
+  <div class="series">WoW Forever · Market Watch</div>
+  <div class="top"><b>${S.market}</b> · ${S.when}</div>
   ${sc(0, 3.3, `<div class="kick in" style="--t:0s">${S.profession} · mystery recipe</div>
     <h1 class="in" style="--t:0s">${S.hook}</h1>
     <div class="tile in" style="--t:.2s"><span class="q">?</span></div>`, true)}
