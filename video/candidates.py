@@ -45,7 +45,7 @@ THRESH = {
     "gap_abs_min": 20,       # ... at least 20c (no universal gold threshold: price levels differ by profession)
     "thin": 10,              # fewer listings than this gets the thin-market warning
     "cooldown_days": 14,     # no item twice in 14 days
-    "publish": 72,           # minimum score (COO started at 65; 80 on all eight markets with Blackwater stories, Dec 20;
+    "publish": 55,   # one-off run Dec 24 (Zack: loosen); main stays 72           # minimum score (COO started at 65; 80 on all eight markets with Blackwater stories, Dec 20;
                              # 72 for US faction-house stories only, Dec 21, chosen by Zack: about the top tenth)
     "batch_min": 1000,       # (before Dec 22) 10s over an example batch; replaced by gain_min in the editorial gate
     # Editorial gate (COO handoff #34, Dec 22): a story must say what the player gains or avoids losing, and
