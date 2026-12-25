@@ -266,7 +266,7 @@ def score(prof, rname, iname, H, mats, cd, today, recent_profs, made=1):
     for h, x in ((k, v) for k, v in H.items() if k != "Neutral"):
         # #35: observed turnover required; the spike route also needs a non-thin, known market
         if x["profit"] > 0 and x["at_usual"] < 0 and x["floor"] > 0 and (
-                x["floor"] >= THRESH["sales"] or (x["vs_usual"] > THRESH["anomaly"] and (x["listings"] or 0) >= THRESH["thin"])):
+                x["floor"] >= THRESH["sales"]):   # one-off run Dec 24: observed turnover only, no spike route
             hn = "Blackwater" if h == "Neutral" else f"the {h} house"
             stories.append(("trap", clamp((x["profit"] - x["at_usual"]) / max(cost, 1)),
                             f"Looks like {signed(x['profit'])} today at {hn}, but {signed(x['at_usual'])} at usual prices", h))

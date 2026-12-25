@@ -33,7 +33,7 @@ READY_DAYS, FILE_TTL = 7, 7 * 86400
 FRESH_H = 2
 # the stories the three-houses layout can tell honestly today; traps and craft-vs-sell need their own text first
 # house_gap was an own-house-vs-Blackwater story; with faction houses only (Dec 21) it isn't produced
-TEMPLATE_READY = {"high_demand", "hidden_profit", "anomaly", "trap", "craft_vs_sell"}
+TEMPLATE_READY = {"high_demand", "hidden_profit", "trap", "craft_vs_sell"}   # one-off run Dec 24: no above-usual spikes
 # opening line for the original format when the story isn't "which house pays?"
 PLAIN_HOOK = {"trap": "This looks profitable today. Here's the catch.",
               "craft_vs_sell": "Stop crafting this. Sell the materials instead."}
@@ -249,6 +249,8 @@ def main():
 
     markets, listings, cands = {}, {}, []
     for slug, region, ruleset in C.MARKETS:
+        if slug not in ("us-normal", "us-pvp"):   # one-off run Dec 24 (Zack): US Normal or US PvP only
+            continue
         if region not in REGIONS:
             continue
         try:
