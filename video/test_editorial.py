@@ -163,5 +163,23 @@ class ProductionHook(unittest.TestCase):
         self.assertEqual((mys["format"], mys["hook"], note), ("mystery", "Checked line", None))
 
 
+class TikTok(unittest.TestCase):
+    def meta(self, fmt, hook):
+        import produce as P
+        cand = {"item": "Rugged Leather", "market": "US Normal", "profession": "First Aid", "category": "trap", "why": "Why",
+                "headline": "Loses 15s a craft.", "houses": {"Alliance": {"sold_a_day_at_least": 30}}}
+        return P.metadata(cand, {"when": "Dec 28, 1:38 PM ET", "format": fmt, "hook": hook}, "SF-20261228-1pm")["tiktok"]["caption"]
+
+    def test_mystery_never_names_the_item(self):
+        self.assertNotIn("Rugged Leather", self.meta("mystery", "Can you guess it?"))
+
+    def test_other_formats_name_it_and_stay_short(self):
+        c = self.meta("three-houses", "Loses money. " * 40)
+        self.assertTrue(c.startswith("Rugged Leather: "))
+        self.assertLessEqual(len(c), 300)
+        self.assertTrue(c.endswith("#WoWForever #wowgold #FirstAid"))
+        self.assertNotIn("Ref:", c)
+
+
 if __name__ == "__main__":
     unittest.main()

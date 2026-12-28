@@ -175,6 +175,10 @@ def verify(story, cand, now_ts):
 YT_TITLE_MAX = 100          # YouTube's title limit (characters)
 YT_DESC_MAX = 5000
 IG_CAPTION_MAX = 2200
+# TikTok (Dec 28 2026): short, because a long caption covers more of the video. No Ref line: results are logged by hand.
+TT_CAPTION_MAX = 300
+TT_SETTINGS = ("Content disclosure on, 'Your brand' (the end card shows our own addon). AI-generated label off: "
+               "no AI voice or AI images in this format. Accept the music confirmation (licensed track).")
 
 
 def fit(text, limit):
@@ -220,8 +224,13 @@ def metadata(cand, story, ref):
             + " ".join(tags) + f"\n\nRef: {ref}")
     caption = (f"{cand['headline']} {item} · {market} · WoW Forever, snapshot {when}. "
                f"Prices change hourly. Free addon & market prices: link in profile.\n\n" + " ".join(tags) + f"\n\nRef: {ref}")
+    lead = story.get("hook") or cand["headline"]   # a mystery's hook never names the item, so neither does this
+    tt_tags = " ".join(["#WoWForever", "#wowgold", f"#{prof.replace(' ', '')}"])
+    tail = f" Prices from {when}, {market}. Lowest listings, not sales.\n\n{tt_tags}"
+    tiktok = fit(lead if story["format"] == "mystery" or item in lead else f"{item}: {lead}", TT_CAPTION_MAX - len(tail)) + tail
     return {"youtube": {"title": title, "description": fit(desc, YT_DESC_MAX), "link": "https://" + prof_link("yt", prof)},
             "instagram": {"caption": fit(caption, IG_CAPTION_MAX), "link": "https://spawnframe.dev/ig (bio)"},
+            "tiktok": {"caption": tiktok, "settings": TT_SETTINGS, "link": "https://spawnframe.dev/tt (bio)"},
             "hashtags": tags}
 
 
