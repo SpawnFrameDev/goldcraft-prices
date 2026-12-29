@@ -59,6 +59,29 @@ def kv_put(key, obj):
     if not r.get("success"): raise RuntimeError(f"KV write {key} failed: {r.get('errors')}")
     print(f"  wrote {key}: {len(body)/1e6:.2f} MB")
 
+# Ready-made answers for spawnframe.dev/api/prices (2026-12-29): the site sends these as they are instead of
+# unpacking latest:{region} (2.1 MB) and building the answer, which ran over Cloudflare's per-request limit
+# on Dec 28. Same shape as functions/api/prices/[[path]].js builds. A ruleset's answer is only written when
+# one of its houses has a new snapshot, to stay well under KV's 1,000 free writes a day.
+RULESETS = ["Normal", "PvP", "RP", "RPPvP"]
+
+def ruleset_answer(region, latest, hmap, rs):
+    houses = {}
+    for hid, h in latest["houses"].items():
+        m = (hmap.get(hid) or {}).get("market") or ""
+        r, _, side = m.partition(":")
+        if r == rs:
+            houses[side.split(":")[0]] = {"id": int(hid), "verified": bool(hmap[hid].get("verified")), "t": h["t"], "items": h["items"]}
+    return {"v": 1, "region": region, "ruleset": rs, "t": latest["t"], "houses": houses}
+
+def day_answer(region, day, hmap, out, rs=None):
+    houses = {}
+    for hid, items in out.items():
+        m = (hmap.get(hid) or {}).get("market") or f"house:{hid}"
+        if rs and not m.startswith(rs + ":"): continue
+        houses[m] = {"id": int(hid), "items": items}
+    return {"v": 1, "region": region, "day": day, "houses": houses}
+
 def load_state(region):
     f = STATE / f"{region}.json.gz"
     if f.exists():
@@ -141,6 +164,7 @@ def run_region(region):
     now = int(time.time())
     today = now // 86400
     changed = 0
+    changed_hids = set()
     latest = st.get("latest") or {"houses": {}}
     # a new UTC day: write yesterday's summary first
     if st.get("day") is not None and st["day"] != today and st.get("acc"):
@@ -150,6 +174,8 @@ def run_region(region):
             out[hid] = {i: [round(statistics.median(v["p"])), round(statistics.median(v["q"])), v["s"], round(v["h"], 2), v.get("c", 0)]
                         for i, v in items.items() if v["p"]}
         kv_put(f"day:{region}:{day}", {"v": 1, "region": region, "day": day, "map": hmap, "houses": out})
+        kv_put(f"api:{region}:day:{day}", day_answer(region, day, hmap, out))
+        for rs in RULESETS: kv_put(f"api:{region}:day:{day}:{rs}", day_answer(region, day, hmap, out, rs))
         st["acc"] = {}
     st["day"] = today
     for h in index:
@@ -180,10 +206,14 @@ def run_region(region):
         st["listings"][hid] = {aid: [v[0], v[1], v[3]] for aid, v in rows.items()}
         st["seen"][hid] = {"t": now, "digest": digest}
         changed += 1
+        changed_hids.add(hid)
         print(f"  house {hid} ({h.get('name')}): {len(rows)} listings, {len(summ)} items, sold over {hours:.1f} h: {sum(sold.values())} units")
     if changed:
         latest.update({"v": 1, "region": region, "t": now, "map": hmap})
         kv_put(f"latest:{region}", latest)
+        for rs in RULESETS:
+            if any(((hmap.get(hid) or {}).get("market") or "").startswith(rs + ":") for hid in changed_hids):
+                kv_put(f"api:{region}:{rs}", ruleset_answer(region, latest, hmap, rs))
     else:
         print("  no new snapshots")
     st["latest"] = latest
