@@ -1,5 +1,9 @@
 # SpawnFrame Shorts: automatic production
 
+**Stopped Dec 28, 2026 (Zack): the daily silent videos and their schedule are gone.** SpawnFrame now posts animated, narrated
+videos made separately. This code is kept for reference; `.github/workflows/video.yml` is in the git history (173820f) if it's
+ever needed. Price collection (`prices.yml`) is separate and unaffected.
+
 Ready-to-post vertical videos from WoW Forever market data, made by `.github/workflows/video.yml` about 80 minutes
 before each publishing window (9 AM, 1 PM, 7 PM ET). Zack reviews each one on spawnframe.dev/hq/videos and posts
 it himself; nothing here publishes anything. Runs in this public repo so GitHub Actions time is free.
